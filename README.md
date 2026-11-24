@@ -8,11 +8,14 @@ If Remote Desktop has to be open to the internet, anyone can knock on it. RDP Do
 - Approves one connection, not a whole network
 - Only asks about usernames you've listed, so scanners don't buzz your phone
 - Tells you if Remote Desktop is open to the internet some other way, and offers to block it
+- Keeps a log of every attempt: who, from where, and whether they got in
 
-Early days: the approve flow, phone notifications and settings app are being built.
+Early days: the gateway holds, approves and passes connections through, but approvals are faked for now. Phone notifications and the settings app are being built.
 
 ## For developers
 
 `build.cmd` builds and runs the tests.
+
+The gateway is `src\mk.rdp.doorbell.service` (`RdpDoorbell.Service.exe`), a Windows service. Its settings are in `appsettings.json` next to it: the port to listen on, where the real Remote Desktop is, and the usernames to ask about. The access log is one JSON line per attempt in `C:\ProgramData\RDP Doorbell\access.log`.
 
 MIT licence.
