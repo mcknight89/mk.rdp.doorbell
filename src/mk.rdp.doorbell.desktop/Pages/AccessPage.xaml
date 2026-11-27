@@ -1,0 +1,20 @@
+<UserControl x:Class="mk.rdp.doorbell.desktop.Pages.AccessPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="Access" Style="{StaticResource PageTitle}"/>
+        <TextBlock Style="{StaticResource Note}" Text="Who gets in, and who gets asked."/>
+        <ListBox x:Name="Tabs" Margin="0,14,0,0" ItemContainerStyle="{StaticResource TabItem}" SelectionChanged="Tabs_SelectionChanged">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal"/>
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBoxItem Content="People" Tag="People"/>
+            <ListBoxItem Content="Addresses" Tag="Addresses"/>
+            <ListBoxItem Content="Rules" Tag="Rules"/>
+        </ListBox>
+        <Border Style="{StaticResource Divider}"/>
+        <ContentControl x:Name="TabHost" Margin="0,4,0,0"/>
+    </StackPanel>
+</UserControl>

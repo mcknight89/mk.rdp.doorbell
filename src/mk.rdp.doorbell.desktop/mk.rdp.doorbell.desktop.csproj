@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AssemblyName>RdpDoorbell</AssemblyName>
+    <RootNamespace>mk.rdp.doorbell.desktop</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyTitle>RDP Doorbell</AssemblyTitle>
+    <StartupObject>mk.rdp.doorbell.desktop.App</StartupObject>
+  </PropertyGroup>
+
+  <!-- App has its own Main: the same exe runs the window, or the service when Windows starts it -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+
+  <!-- WPF leaves these out of the implicit usings -->
+  <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\mk.rdp.doorbell.core\mk.rdp.doorbell.core.csproj" />
+    <ProjectReference Include="..\mk.rdp.doorbell.service\mk.rdp.doorbell.service.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>

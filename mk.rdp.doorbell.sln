@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "mk.rdp.doorbell.tests", "te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "mk.rdp.doorbell.service", "src\mk.rdp.doorbell.service\mk.rdp.doorbell.service.csproj", "{E93903AE-2553-464D-A7BF-38531B372F57}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "mk.rdp.doorbell.desktop", "src\mk.rdp.doorbell.desktop\mk.rdp.doorbell.desktop.csproj", "{B753CD37-229F-4A6A-B0CE-89031DEDA761}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -59,6 +61,18 @@ Global
 		{E93903AE-2553-464D-A7BF-38531B372F57}.Release|x64.Build.0 = Release|Any CPU
 		{E93903AE-2553-464D-A7BF-38531B372F57}.Release|x86.ActiveCfg = Release|Any CPU
 		{E93903AE-2553-464D-A7BF-38531B372F57}.Release|x86.Build.0 = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|x64.Build.0 = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Debug|x86.Build.0 = Debug|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|x64.ActiveCfg = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|x64.Build.0 = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|x86.ActiveCfg = Release|Any CPU
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -67,5 +81,6 @@ Global
 		{D97EADC3-DB56-4D69-85E1-EE7EC0FE7704} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{C7850A32-5EA3-4463-A21D-99A7E0E4802A} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{E93903AE-2553-464D-A7BF-38531B372F57} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{B753CD37-229F-4A6A-B0CE-89031DEDA761} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
