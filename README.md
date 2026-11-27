@@ -2,20 +2,32 @@
 
 **Your phone asks before anyone reaches your PC.**
 
-If Remote Desktop has to be open to the internet, anyone can knock on it. RDP Doorbell sits in front of it. When someone connects, it holds the connection and your phone gets a notification with who's trying. Tap Approve and they get the normal Windows login. Tap Deny, or ignore it, and the PC never sees them.
+Built for home users who need Remote Desktop open to the internet but can't limit it to known IP addresses. RDP Doorbell sits in front of it: when someone connects, your phone gets Approve or Deny. Nobody reaches Windows until you tap Approve.
+
+> **Use this only if you have to.** A VPN, or another way that keeps Remote Desktop off the internet, is safer. If you can use one of those, do.
+
+![Home](docs/screenshots/home.png)
 
 - Works with the normal Remote Desktop app; nothing to install for the person connecting
-- Approves one connection, not a whole network
-- Only asks about usernames you've listed, so scanners don't buzz your phone
-- Tells you if Remote Desktop is open to the internet some other way, and offers to block it
-- Keeps a log of every attempt: who, from where, and whether they got in
+- Asks through Home Assistant, Telegram or ntfy
+- Trusted addresses come straight in; known attackers are kept out with public blocklists
+- Logs every attempt
 
-Early days: the gateway holds, approves and passes connections through, but approvals are faked for now. Phone notifications and the settings app are being built.
+Download **RdpDoorbell-win.msi** from the [latest release](https://github.com/mcknight89/mk.rdp.doorbell/releases/latest) and run it. Windows 10 or 11.
+
+![Who gets asked](docs/screenshots/access.png)
+![Activity](docs/screenshots/activity.png)
+
+Blocklists: [Spamhaus DROP](https://www.spamhaus.org/drop/terms/) by The Spamhaus Project, and [IPsum](https://github.com/stamparm/ipsum) (public domain).
 
 ## For developers
 
-`build.cmd` builds and runs the tests.
+`build.cmd` builds and runs the tests. The app is also the service: Windows runs `RdpDoorbell.exe --service`.
 
-The gateway is `src\mk.rdp.doorbell.service` (`RdpDoorbell.Service.exe`), a Windows service. Its settings are in `appsettings.json` next to it: the port to listen on, where the real Remote Desktop is, and the usernames to ask about. The access log is one JSON line per attempt in `C:\ProgramData\RDP Doorbell\access.log`.
+## Disclaimer
 
-MIT licence.
+RDP Doorbell is provided as is, with no warranty of any kind. You use it at your own risk. The author takes no responsibility for any break-in, data loss, damage or other harm that comes from using it, or from relying on it to keep your PC safe. Keeping your PC secure is your responsibility.
+
+## Licence
+
+[MIT](LICENSE). The licence says the same: the software comes with no warranty, and the author isn't liable for anything that comes from using it.
