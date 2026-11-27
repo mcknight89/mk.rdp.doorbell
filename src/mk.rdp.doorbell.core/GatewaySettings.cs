@@ -10,15 +10,16 @@ namespace mk.rdp.doorbell.core
 
         public int RdpPort { get; set; } = 3389;
 
-        public List<string> Usernames { get; set; } = [];
-
         public TimeSpan FirstPacketTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
+        // "Ring for"
         public TimeSpan AnswerTimeout { get; set; } = TimeSpan.FromSeconds(20);
 
+        // "Remember approvals for"
         public TimeSpan ReconnectWindow { get; set; } = TimeSpan.FromMinutes(2);
 
-        public string AccessLogPath { get; set; } = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "RDP Doorbell", "access.log");
+        public TimeSpan BlockAfterDeny { get; set; } = TimeSpan.FromHours(1);
+
+        public int MaxAsksPerHour { get; set; } = 10;
     }
 }

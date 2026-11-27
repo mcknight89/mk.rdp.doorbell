@@ -16,27 +16,50 @@ namespace mk.rdp.doorbell.tests
             _rdp = new TcpListener(IPAddress.Loopback, 0);
             _rdp.Start();
 
-            var settings = new GatewaySettings
+            var settings = new DoorbellSettings
             {
-                ListenAddress = "127.0.0.1",
-                ListenPort = 0,
-                RdpHost = "127.0.0.1",
-                RdpPort = ((IPEndPoint)_rdp.LocalEndpoint).Port,
-                Usernames = [.. usernames],
-                FirstPacketTimeout = TimeSpan.FromSeconds(2),
-                AnswerTimeout = TimeSpan.FromSeconds(1)
+                Gateway = new GatewaySettings
+                {
+                    ListenAddress = "127.0.0.1",
+                    ListenPort = 0,
+                    RdpHost = "127.0.0.1",
+                    RdpPort = ((IPEndPoint)_rdp.LocalEndpoint).Port,
+                    FirstPacketTimeout = TimeSpan.FromSeconds(2),
+                    AnswerTimeout = TimeSpan.FromSeconds(1)
+                },
+                KeepOutUnknownUsernames = usernames.Length > 0,
+                People = [new Person { Name = "Mike", Usernames = [.. usernames] }]
             };
 
-            Approver = new StubApprover { Answer = answer };
+            Live = new LiveSettings(settings);
+            Approver = new StubAsker { Answer = answer };
             AccessLog = new AccessLog(Path.Combine(_folder, "access.log"));
-            Gateway = new Gateway(settings, Approver, AccessLog, NullLogger<Gateway>.Instance);
+            Remembered = new RememberedApprovals(Path.Combine(_folder, "approvals.json"));
+            Gateway = new Gateway(Live, Approver, Blocklist, Sessions, Remembered, AccessLog, NullLogger<Gateway>.Instance);
             Gateway.Start();
             _ = Gateway.RunAsync(_stop.Token);
         }
 
         public Gateway Gateway { get; }
 
-        public StubApprover Approver { get; }
+        public LiveSettings Live { get; }
+
+        public GatewaySettings Settings => Live.Current.Gateway;
+
+        // the way the app's saves reach the service
+        public void Change(Action<DoorbellSettings> change)
+        {
+            change(Live.Current);
+            Live.Apply(Live.Current);
+        }
+
+        public StubAsker Approver { get; }
+
+        public StubBlocklist Blocklist { get; } = new();
+
+        public ActiveSessions Sessions { get; } = new();
+
+        public RememberedApprovals Remembered { get; }
 
         public AccessLog AccessLog { get; }
 
@@ -101,7 +124,17 @@ namespace mk.rdp.doorbell.tests
         }
     }
 
-    public class StubApprover : IApprover
+    public class StubBlocklist : IBlocklist
+    {
+        public HashSet<IPAddress> Listed { get; } = [];
+
+        public string? Find(IPAddress address)
+        {
+            return Listed.Contains(address) ? "Test list" : null;
+        }
+    }
+
+    public class StubAsker : IAsker
     {
         private int _asked;
 
@@ -109,15 +142,23 @@ namespace mk.rdp.doorbell.tests
 
         public int Asked => _asked;
 
-        public async Task<bool> ApproveAsync(IPAddress address, string? username, CancellationToken token)
+        public bool Fails { get; set; }
+
+        public TimeSpan Delay { get; set; }
+
+        public async Task<Answer> AskAsync(IPAddress address, string? username, List<string> problems, CancellationToken token)
         {
             Interlocked.Increment(ref _asked);
+            await Task.Delay(Delay, token);
+
+            if (Fails)
+                throw new HttpRequestException("ntfy is down");
 
             if (Answer is bool answer)
-                return answer;
+                return new Answer(answer, "Mike (stub)");
 
             await Task.Delay(Timeout.Infinite, token);
-            return false;
+            return new Answer(false, "Mike (stub)");
         }
     }
 }

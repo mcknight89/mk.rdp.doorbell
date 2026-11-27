@@ -10,32 +10,51 @@ namespace mk.rdp.doorbell.core
         // mstsc cuts the username in its first packet to 9 characters
         private const int UsernameLength = 9;
 
-        private readonly GatewaySettings _settings;
-        private readonly IApprover _approver;
+        private readonly LiveSettings _live;
+        private readonly IAsker _asker;
+        private readonly IBlocklist _blocklist;
+        private readonly ActiveSessions _sessions;
+        private readonly RememberedApprovals _remembered;
         private readonly AccessLog _accessLog;
         private readonly ILogger<Gateway> _logger;
-        private readonly ConcurrentDictionary<IPAddress, bool> _asking = new();
-        private readonly ConcurrentDictionary<IPAddress, DateTime> _approved = new();
+        private readonly ConcurrentDictionary<IPAddress, Task<bool>> _asking = new();
+        private readonly ConcurrentDictionary<IPAddress, int> _connected = new();
+        private readonly ConcurrentDictionary<IPAddress, DateTime> _approved;
+        private readonly ConcurrentDictionary<IPAddress, DateTime> _blocked = new();
+        private readonly Queue<DateTime> _recentAsks = new();
         private TcpListener? _listener;
 
-        public Gateway(GatewaySettings settings, IApprover approver, AccessLog accessLog, ILogger<Gateway> logger)
+        public Gateway(LiveSettings live, IAsker asker, IBlocklist blocklist, ActiveSessions sessions, RememberedApprovals remembered, AccessLog accessLog, ILogger<Gateway> logger)
         {
-            _settings = settings;
-            _approver = approver;
+            _live = live;
+            _asker = asker;
+            _blocklist = blocklist;
+            _sessions = sessions;
+            _remembered = remembered;
+            _approved = new ConcurrentDictionary<IPAddress, DateTime>(remembered.Load());
             _accessLog = accessLog;
             _logger = logger;
         }
 
         public int Port { get; private set; }
 
+        // an address with a connection let in right now; only these may use the udp relay
+        public bool IsConnected(IPAddress address)
+        {
+            return _connected.TryGetValue(AddressRange.Normal(address), out var count) && count > 0;
+        }
+
+        // read on every use, so a saved change applies to the next connection
+        private GatewaySettings Settings => _live.Current.Gateway;
+
         public void Start()
         {
-            _listener = new TcpListener(IPAddress.Parse(_settings.ListenAddress), _settings.ListenPort);
+            _listener = new TcpListener(IPAddress.Parse(Settings.ListenAddress), Settings.ListenPort);
             _listener.Start();
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
 
             _logger.LogInformation("Listening on {Address}:{Port}, passing approved connections to {RdpHost}:{RdpPort}",
-                _settings.ListenAddress, Port, _settings.RdpHost, _settings.RdpPort);
+                Settings.ListenAddress, Port, Settings.RdpHost, Settings.RdpPort);
         }
 
         public async Task RunAsync(CancellationToken token)
@@ -48,6 +67,9 @@ namespace mk.rdp.doorbell.core
                 while (true)
                 {
                     var client = await _listener.AcceptTcpClientAsync(token);
+
+                    // remote desktop sends lots of small packets; holding them back to batch them makes it laggy
+                    client.NoDelay = true;
                     _ = HandleAsync(client, token);
                 }
             }
@@ -71,7 +93,7 @@ namespace mk.rdp.doorbell.core
                 {
                     var stream = client.GetStream();
 
-                    var request = await ConnectionRequest.ReadAsync(stream, _settings.FirstPacketTimeout, token);
+                    var request = await ConnectionRequest.ReadAsync(stream, Settings.FirstPacketTimeout, token);
                     if (request == null)
                     {
                         await LogAsync(address, null, AccessOutcome.NotRdp);
@@ -79,7 +101,25 @@ namespace mk.rdp.doorbell.core
                     }
 
                     username = request.Username;
-                    if (IsReconnect(address))
+                    if (IsTrusted(address))
+                    {
+                        await LogAsync(address, username, AccessOutcome.Trusted);
+                    }
+                    else if (_blocklist.Find(address) is string list)
+                    {
+                        await LogAsync(address, username, AccessOutcome.OnBlocklist, by: list);
+                        return;
+                    }
+                    else if (_live.Current.Others == OthersMode.KeepOut)
+                    {
+                        await LogAsync(address, username, AccessOutcome.NotTrusted);
+                        return;
+                    }
+                    else if (_live.Current.Others == OthersMode.LetIn)
+                    {
+                        await LogAsync(address, username, AccessOutcome.Allowed);
+                    }
+                    else if (IsReconnect(address))
                     {
                         await LogAsync(address, username, AccessOutcome.Reconnected);
                     }
@@ -91,14 +131,20 @@ namespace mk.rdp.doorbell.core
                             return;
                         }
 
+                        if (IsBlocked(address))
+                        {
+                            await LogAsync(address, username, AccessOutcome.Blocked);
+                            return;
+                        }
+
                         if (!await IsApprovedAsync(address, username, token))
                             return;
                     }
 
-                    using var server = new TcpClient();
+                    using var server = new TcpClient { NoDelay = true };
                     try
                     {
-                        await server.ConnectAsync(_settings.RdpHost, _settings.RdpPort, token);
+                        await server.ConnectAsync(Settings.RdpHost, Settings.RdpPort, token);
                     }
                     catch (SocketException)
                     {
@@ -110,7 +156,18 @@ namespace mk.rdp.doorbell.core
                     await serverStream.WriteAsync(request.Bytes, token);
 
                     var pipe = new TrafficPipe();
-                    await pipe.RunAsync(stream, serverStream, token);
+                    var key = AddressRange.Normal(address);
+                    var session = _sessions.Add(key, username, pipe);
+                    _connected.AddOrUpdate(key, 1, (_, x) => x + 1);
+                    try
+                    {
+                        await pipe.RunAsync(stream, serverStream, token);
+                    }
+                    finally
+                    {
+                        _connected.AddOrUpdate(key, 0, (_, x) => x - 1);
+                        _sessions.Remove(session);
+                    }
 
                     await LogAsync(address, username, AccessOutcome.Closed, pipe);
                 }
@@ -124,18 +181,24 @@ namespace mk.rdp.doorbell.core
             }
         }
 
-        // mstsc only sends a username when it remembers one, so no username still gets asked about; no list asks about everyone
+        // mstsc only sends a username it remembers, so none still gets asked about
         private bool IsAllowed(string? username)
         {
-            if (string.IsNullOrEmpty(username) || _settings.Usernames.Count == 0)
+            var known = _live.KnownUsernames;
+            if (string.IsNullOrEmpty(username) || known.Count == 0)
                 return true;
 
-            return _settings.Usernames.Any(x => string.Equals(Shorten(x), username, StringComparison.OrdinalIgnoreCase));
+            return known.Any(x => string.Equals(Shorten(x), username, StringComparison.OrdinalIgnoreCase));
         }
 
         private static string Shorten(string username)
         {
             return username.Length > UsernameLength ? username[..UsernameLength] : username;
+        }
+
+        private bool IsTrusted(IPAddress address)
+        {
+            return _live.Trusted.Any(x => x.Contains(address));
         }
 
         // after an approval mstsc reconnects, often with the username typed at the login prompt
@@ -151,53 +214,113 @@ namespace mk.rdp.doorbell.core
             return false;
         }
 
+        private bool IsBlocked(IPAddress address)
+        {
+            if (!_blocked.TryGetValue(address, out var until))
+                return false;
+
+            if (until > DateTime.UtcNow)
+                return true;
+
+            _blocked.TryRemove(address, out _);
+            return false;
+        }
+
+        private bool IsUnderHourlyCap()
+        {
+            lock (_recentAsks)
+            {
+                var hourAgo = DateTime.UtcNow.AddHours(-1);
+                while (_recentAsks.Count > 0 && _recentAsks.Peek() < hourAgo)
+                    _recentAsks.Dequeue();
+
+                if (_recentAsks.Count >= Settings.MaxAsksPerHour)
+                    return false;
+
+                _recentAsks.Enqueue(DateTime.UtcNow);
+                return true;
+            }
+        }
+
+        // mstsc retries while it waits; the retry shares the same prompt
         private async Task<bool> IsApprovedAsync(IPAddress address, string? username, CancellationToken token)
         {
-            if (!_asking.TryAdd(address, true))
+            var mine = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var current = _asking.GetOrAdd(address, mine.Task);
+            if (current != mine.Task)
             {
                 await LogAsync(address, username, AccessOutcome.AlreadyAsking);
-                return false;
+                return await current;
             }
 
             try
             {
-                using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                cts.CancelAfter(_settings.AnswerTimeout);
-
-                bool approved;
-                try
-                {
-                    approved = await _approver.ApproveAsync(address, username, cts.Token);
-                }
-                catch (OperationCanceledException) when (!token.IsCancellationRequested)
-                {
-                    await LogAsync(address, username, AccessOutcome.NoAnswer);
-                    return false;
-                }
-
-                if (!approved)
-                {
-                    await LogAsync(address, username, AccessOutcome.Denied);
-                    return false;
-                }
-
-                _approved[address] = DateTime.UtcNow + _settings.ReconnectWindow;
-                await LogAsync(address, username, AccessOutcome.Approved);
-                return true;
+                var approved = await AskAsync(address, username, token);
+                mine.TrySetResult(approved);
+                return approved;
             }
             finally
             {
+                mine.TrySetResult(false);
                 _asking.TryRemove(address, out _);
             }
         }
 
-        private async Task LogAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null)
+        private async Task<bool> AskAsync(IPAddress address, string? username, CancellationToken token)
         {
-            _logger.LogInformation("{Address} {Username}: {Outcome}", address, username ?? "-", outcome);
+            if (!IsUnderHourlyCap())
+            {
+                await LogAsync(address, username, AccessOutcome.TooManyAsks);
+                return false;
+            }
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            cts.CancelAfter(Settings.AnswerTimeout);
+
+            var problems = new List<string>();
+            Answer answer;
+            try
+            {
+                answer = await _asker.AskAsync(address, username, problems, cts.Token);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                await LogAsync(address, username, AccessOutcome.NoAnswer, problems: Join(problems));
+                return false;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                _logger.LogError(e, "Couldn't ask about {Address}", address);
+                await LogAsync(address, username, AccessOutcome.ApproverFailed, problems: Join(problems) ?? e.Message);
+                return false;
+            }
+
+            if (!answer.Approved)
+            {
+                _blocked[address] = DateTime.UtcNow + Settings.BlockAfterDeny;
+                await LogAsync(address, username, AccessOutcome.Denied, by: answer.By, problems: Join(problems));
+                return false;
+            }
+
+            _approved[address] = DateTime.UtcNow + Settings.ReconnectWindow;
+            _remembered.Save(_approved);
+            await LogAsync(address, username, AccessOutcome.Approved, by: answer.By, problems: Join(problems));
+            return true;
+        }
+
+        private static string? Join(List<string> problems)
+        {
+            lock (problems)
+                return problems.Count == 0 ? null : string.Join("; ", problems);
+        }
+
+        private async Task LogAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null)
+        {
+            _logger.LogInformation("{Address} {Username}: {Outcome} {Problems}", address, username ?? "-", outcome, problems ?? "");
 
             try
             {
-                await _accessLog.WriteAsync(address, username, outcome, pipe);
+                await _accessLog.WriteAsync(address, username, outcome, pipe, by, problems);
             }
             catch (IOException e)
             {

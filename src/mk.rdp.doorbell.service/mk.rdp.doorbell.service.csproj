@@ -1,9 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk.Worker">
+<Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- the background part; the app runs it when Windows starts RdpDoorbell.exe with service -->
   <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>mk.rdp.doorbell.service</RootNamespace>
-    <AssemblyName>RdpDoorbell.Service</AssemblyName>
-    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <ItemGroup>

@@ -9,12 +9,19 @@ namespace mk.rdp.doorbell.core
         NotRdp,
         UnknownUsername,
         AlreadyAsking,
+        Blocked,
+        TooManyAsks,
         Approved,
         Reconnected,
         Denied,
         NoAnswer,
+        ApproverFailed,
         RdpUnreachable,
-        Closed
+        Closed,
+        Trusted,
+        OnBlocklist,
+        NotTrusted,
+        Allowed
     }
 
     public class AccessEntry
@@ -30,6 +37,12 @@ namespace mk.rdp.doorbell.core
         public long? BytesIn { get; set; }
 
         public long? BytesOut { get; set; }
+
+        // who answered, like "Mike (Telegram)"
+        public string? By { get; set; }
+
+        // ways to ask that failed, like "Mike (Home Assistant, pixel 10a): 401"
+        public string? Problems { get; set; }
     }
 
     public class AccessLog
@@ -40,15 +53,24 @@ namespace mk.rdp.doorbell.core
             Converters = { new JsonStringEnumConverter() }
         };
 
+        // past this the log moves to access.old.log and a new one starts, so it never grows without end
+        public const long MaxBytes = 5 * 1024 * 1024;
+
         private readonly string _path;
+        private readonly long _maxBytes;
         private readonly SemaphoreSlim _lock = new(1, 1);
 
-        public AccessLog(string path)
+        public AccessLog(string path, long maxBytes = MaxBytes)
         {
             _path = path;
+            _maxBytes = maxBytes;
         }
 
-        public async Task WriteAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null)
+        public string Path => _path;
+
+        public string OldPath => System.IO.Path.ChangeExtension(_path, ".old.log");
+
+        public async Task WriteAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null)
         {
             var entry = new AccessEntry
             {
@@ -57,7 +79,9 @@ namespace mk.rdp.doorbell.core
                 Username = username,
                 Outcome = outcome,
                 BytesIn = pipe?.BytesFromClient,
-                BytesOut = pipe?.BytesFromServer
+                BytesOut = pipe?.BytesFromServer,
+                By = by,
+                Problems = problems
             };
 
             var line = JsonSerializer.Serialize(entry, JsonOptions) + Environment.NewLine;
@@ -65,7 +89,9 @@ namespace mk.rdp.doorbell.core
             await _lock.WaitAsync();
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_path)!);
+                if (File.Exists(_path) && new FileInfo(_path).Length > _maxBytes)
+                    File.Move(_path, OldPath, true);
 
                 await using var file = new FileStream(_path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 await using var writer = new StreamWriter(file);
@@ -97,7 +123,7 @@ namespace mk.rdp.doorbell.core
         }
 
         // the last line can be half written while the gateway is still writing it
-        private static AccessEntry? ParseLine(string line)
+        public static AccessEntry? ParseLine(string line)
         {
             try
             {

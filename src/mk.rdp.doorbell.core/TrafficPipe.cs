@@ -2,18 +2,21 @@ namespace mk.rdp.doorbell.core
 {
     public class TrafficPipe
     {
-        private const int BufferSize = 16384;
+        private const int BufferSize = 65536;
 
-        public long BytesFromClient { get; private set; }
+        private long _fromClient;
+        private long _fromServer;
 
-        public long BytesFromServer { get; private set; }
+        public long BytesFromClient => Interlocked.Read(ref _fromClient);
+
+        public long BytesFromServer => Interlocked.Read(ref _fromServer);
 
         public async Task RunAsync(Stream client, Stream server, CancellationToken token)
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
 
-            var up = CopyAsync(client, server, x => BytesFromClient += x, cts.Token);
-            var down = CopyAsync(server, client, x => BytesFromServer += x, cts.Token);
+            var up = CopyAsync(client, server, x => Interlocked.Add(ref _fromClient, x), cts.Token);
+            var down = CopyAsync(server, client, x => Interlocked.Add(ref _fromServer, x), cts.Token);
 
             await Task.WhenAny(up, down);
             cts.Cancel();

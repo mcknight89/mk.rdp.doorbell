@@ -65,6 +65,52 @@ namespace mk.rdp.doorbell.tests
         }
 
         [Fact]
+        public async Task BlocksTheAddressAfterADeny()
+        {
+            using var gateway = new TestGateway(false, "doorbelltestuser");
+
+            using var first = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            Assert.True(await TestGateway.IsDroppedAsync(first));
+
+            gateway.Approver.Answer = true;
+            using var second = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+
+            Assert.True(await TestGateway.IsDroppedAsync(second));
+            Assert.Equal(1, gateway.Approver.Asked);
+            Assert.Equal([AccessOutcome.Denied, AccessOutcome.Blocked], await gateway.OutcomesAsync(2));
+        }
+
+        [Fact]
+        public async Task StopsAskingOnceTheHourlyCapIsReached()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+            gateway.Settings.MaxAsksPerHour = 1;
+            gateway.Settings.ReconnectWindow = TimeSpan.Zero;
+
+            using var first = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var firstRdp = await gateway.AcceptRdpAsync();
+
+            using var second = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+
+            Assert.True(await TestGateway.IsDroppedAsync(second));
+            Assert.Equal(1, gateway.Approver.Asked);
+            Assert.Equal([AccessOutcome.Approved, AccessOutcome.TooManyAsks], await gateway.OutcomesAsync(2));
+        }
+
+        [Fact]
+        public async Task DropsTheConnectionWhenTheApproverFails()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+            gateway.Approver.Fails = true;
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+
+            Assert.True(await TestGateway.IsDroppedAsync(client));
+            Assert.False(gateway.RdpWasReached);
+            Assert.Equal([AccessOutcome.ApproverFailed], await gateway.OutcomesAsync(1));
+        }
+
+        [Fact]
         public async Task DropsAnythingThatIsNotRdp()
         {
             using var gateway = new TestGateway(true, "doorbelltestuser");
@@ -117,6 +163,24 @@ namespace mk.rdp.doorbell.tests
         }
 
         [Fact]
+        public async Task LetsATryThatWaitedOnTheSamePromptIn()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+            gateway.Approver.Delay = TimeSpan.FromMilliseconds(500);
+
+            using var first = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            while (gateway.Approver.Asked == 0)
+                await Task.Delay(10);
+
+            using var second = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var firstRdp = await gateway.AcceptRdpAsync();
+            using var secondRdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal(1, gateway.Approver.Asked);
+            Assert.Contains(AccessOutcome.AlreadyAsking, await gateway.OutcomesAsync(2));
+        }
+
+        [Fact]
         public async Task LetsMstscReconnectWithoutAskingAgain()
         {
             using var gateway = new TestGateway(true, "doorbelltestuser");
@@ -148,6 +212,131 @@ namespace mk.rdp.doorbell.tests
 
             Assert.Equal(1, gateway.Approver.Asked);
             Assert.Equal([AccessOutcome.Approved, AccessOutcome.Reconnected], await gateway.OutcomesAsync(2));
+        }
+
+        [Fact]
+        public async Task LetsTrustedAddressesInWithoutAsking()
+        {
+            using var gateway = new TestGateway(null, "someoneelse");
+            gateway.Change(x => x.TrustedAddresses = ["127.0.0.0/8"]);
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal(0, gateway.Approver.Asked);
+            Assert.Equal([AccessOutcome.Trusted], await gateway.OutcomesAsync(1));
+        }
+
+        [Fact]
+        public async Task DropsAddressesOnABlocklistWithoutAsking()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+            gateway.Blocklist.Listed.Add(System.Net.IPAddress.Loopback);
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+
+            Assert.True(await TestGateway.IsDroppedAsync(client));
+            Assert.Equal(0, gateway.Approver.Asked);
+            Assert.Equal([AccessOutcome.OnBlocklist], await gateway.OutcomesAsync(1));
+            Assert.Equal("Test list", gateway.AccessLog.Read()[0].By);
+        }
+
+        [Fact]
+        public async Task TrustedAddressesBeatTheBlocklists()
+        {
+            using var gateway = new TestGateway(null, "doorbelltestuser");
+            gateway.Blocklist.Listed.Add(System.Net.IPAddress.Loopback);
+            gateway.Change(x => x.TrustedAddresses = ["127.0.0.1"]);
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal([AccessOutcome.Trusted], await gateway.OutcomesAsync(1));
+        }
+
+        [Fact]
+        public async Task LetsEveryoneElseInWithoutTheDoorbell()
+        {
+            using var gateway = new TestGateway(null, "doorbelltestuser");
+            gateway.Change(x => x.Others = OthersMode.LetIn);
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal(0, gateway.Approver.Asked);
+            Assert.Equal([AccessOutcome.Allowed], await gateway.OutcomesAsync(1));
+        }
+
+        [Fact]
+        public async Task KeepsEveryoneElseOutWhenOnlyTrustedMayConnect()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+            gateway.Change(x => x.Others = OthersMode.KeepOut);
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+
+            Assert.True(await TestGateway.IsDroppedAsync(client));
+            Assert.Equal(0, gateway.Approver.Asked);
+            Assert.False(gateway.RdpWasReached);
+            Assert.Equal([AccessOutcome.NotTrusted], await gateway.OutcomesAsync(1));
+        }
+
+        [Fact]
+        public async Task UsesSavedChangesWithoutARestart()
+        {
+            using var gateway = new TestGateway(null, "doorbelltestuser");
+
+            using var first = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            Assert.True(await TestGateway.IsDroppedAsync(first));
+
+            gateway.Change(x => x.TrustedAddresses = ["127.0.0.1"]);
+            using var second = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal([AccessOutcome.NoAnswer, AccessOutcome.Trusted], await gateway.OutcomesAsync(2));
+        }
+
+        [Fact]
+        public async Task ShowsWhoIsConnectedWhileTheyAre()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+            await rdp.GetStream().ReadExactlyAsync(new byte[47]);
+
+            var now = Assert.Single(gateway.Sessions.Now());
+            Assert.Equal("127.0.0.1", now.Address);
+            Assert.Equal("doorbellt", now.Username);
+            Assert.True(gateway.Gateway.IsConnected(System.Net.IPAddress.Loopback));
+
+            rdp.Close();
+            await gateway.OutcomesAsync(2);
+            Assert.Empty(gateway.Sessions.Now());
+        }
+
+        [Fact]
+        public async Task RemembersApprovalsAcrossARestart()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            var after = gateway.Remembered.Load();
+            Assert.True(after.ContainsKey(System.Net.IPAddress.Loopback));
+        }
+
+        [Fact]
+        public async Task LogsWhoAnswered()
+        {
+            using var gateway = new TestGateway(true, "doorbelltestuser");
+
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            await gateway.OutcomesAsync(1);
+            Assert.Equal("Mike (stub)", gateway.AccessLog.Read()[0].By);
         }
 
         [Fact]
