@@ -1,0 +1,65 @@
+# Pushing a version tag (v0.0.1) makes a release that installed copies find and install by themselves.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Version from the tag
+        shell: pwsh
+        run: |
+          "VERSION=$("${{ github.ref_name }}".TrimStart('v'))" >> $env:GITHUB_ENV
+
+      - name: Test
+        run: dotnet test tests/mk.rdp.doorbell.tests -c Release
+
+      - name: Build
+        run: dotnet publish src/mk.rdp.doorbell.desktop -c Release -r win-x64 --self-contained -o publish -p:Version=${{ env.VERSION }}
+
+      - name: Pack
+        shell: pwsh
+        run: |
+          dotnet tool restore
+          # the previous release, so updates can be small (delta) downloads; none yet is fine
+          dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --channel win --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
+          if ($LASTEXITCODE -ne 0) { "No earlier release to build on (first release)." }
+          dotnet vpk pack --packId RdpDoorbell --packVersion $env:VERSION --packDir publish --mainExe RdpDoorbell.exe `
+            --packTitle "RDP Doorbell" --packAuthors "Mike Knights" --icon src/mk.rdp.doorbell.desktop/app.ico `
+            --runtime win-x64 --msi --instLocation PerMachine --channel win --outputDir releases
+
+      - name: Publish to GitHub Releases
+        shell: pwsh
+        run: |
+          dotnet vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} `
+            --channel win --outputDir releases --publish --releaseName "RDP Doorbell $env:VERSION" --tag ${{ github.ref_name }}
+
+      # only the machine-wide MSI is offered: a portable copy or a per-user Setup.exe can't run the service safely
+      - name: Keep only the MSI installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-win-Portable.zip -y
+          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-win-Setup.exe -y
+
+      # release-notes/<version>.md becomes the release's description, if there is one
+      - name: Release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $notes = "release-notes/$env:VERSION.md"
+          if (Test-Path $notes) { gh release edit "${{ github.ref_name }}" --notes-file $notes }
+          else { "No $notes, so the release has no notes." }
