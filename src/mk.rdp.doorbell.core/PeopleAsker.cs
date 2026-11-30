@@ -37,7 +37,8 @@ namespace mk.rdp.doorbell.core
                 throw new InvalidOperationException("Nobody is set up to approve this connection");
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-            var asks = Start(Settings, people, address, username, cts.Token);
+            string? settled = null;
+            var asks = Start(Settings, people, address, username, () => settled, cts.Token);
 
             Exception? failure = null;
             while (asks.Count > 0)
@@ -49,6 +50,7 @@ namespace mk.rdp.doorbell.core
                 try
                 {
                     var answer = await done;
+                    settled = $"{(answer.Approved ? "Approved" : "Denied")} by {answer.By}";
                     cts.Cancel();
                     return answer;
                 }
@@ -64,11 +66,11 @@ namespace mk.rdp.doorbell.core
                 }
             }
 
-            throw new IOException("Couldn't reach anyone to ask", failure);
+            throw new IOException("Failed to reach anyone", failure);
         }
 
         // each ask with who it's for, so a failure can say which one broke
-        private Dictionary<Task<Answer>, string> Start(DoorbellSettings settings, List<Person> people, IPAddress address, string? username, CancellationToken token)
+        private Dictionary<Task<Answer>, string> Start(DoorbellSettings settings, List<Person> people, IPAddress address, string? username, Func<string?> settled, CancellationToken token)
         {
             var asks = new Dictionary<Task<Answer>, string>();
 
@@ -87,7 +89,7 @@ namespace mk.rdp.doorbell.core
             // one Telegram prompt per chat, but one shared wait, since a bot has only one reader
             var telegram = people.Where(x => x.TelegramChatId != 0).ToList();
             if (telegram.Count > 0)
-                asks[AskTelegramAsync(settings.Telegram, telegram, address, username, token)] = "Telegram";
+                asks[AskTelegramAsync(settings.Telegram, telegram, address, username, settled, token)] = "Telegram";
 
             return asks;
         }
@@ -97,10 +99,10 @@ namespace mk.rdp.doorbell.core
             return new Answer(await approver.ApproveAsync(address, username, token), by);
         }
 
-        private async Task<Answer> AskTelegramAsync(TelegramSettings bot, List<Person> people, IPAddress address, string? username, CancellationToken token)
+        private async Task<Answer> AskTelegramAsync(TelegramSettings bot, List<Person> people, IPAddress address, string? username, Func<string?> settled, CancellationToken token)
         {
             var approver = new TelegramApprover(bot, 0, _http, AnswersFor(bot));
-            var (approved, chat) = await approver.AskAsync(address, username, people.Select(x => x.TelegramChatId).ToList(), token);
+            var (approved, chat) = await approver.AskAsync(address, username, people.Select(x => x.TelegramChatId).ToList(), token, settled);
             var who = people.First(x => x.TelegramChatId == chat);
             return new Answer(approved, $"{who.Name} (Telegram)");
         }

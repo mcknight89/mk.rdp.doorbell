@@ -101,36 +101,47 @@ namespace mk.rdp.doorbell.core
                     }
 
                     username = request.Username;
-                    if (IsTrusted(address))
+                    var people = _live.Current.People;
+                    if (people.FirstOrDefault(x => x.BypassesFrom(address, DateTime.Now)) is Person bypass)
                     {
-                        await LogAsync(address, username, AccessOutcome.Trusted);
+                        await LogAsync(address, username, AccessOutcome.Trusted, by: bypass.Name);
                     }
                     else if (_blocklist.Find(address) is string list)
                     {
                         await LogAsync(address, username, AccessOutcome.OnBlocklist, by: list);
                         return;
                     }
+                    else if (_live.Current.OnlyTrustedAddresses && !people.Any(x => x.HasAddress(address)))
+                    {
+                        await LogAsync(address, username, AccessOutcome.NotTrusted);
+                        return;
+                    }
+
                     else if (_live.Current.Others == OthersMode.KeepOut)
                     {
                         await LogAsync(address, username, AccessOutcome.NotTrusted);
+                        return;
+                    }
+                    else if (IsReconnect(address))
+                    {
+                        await LogAsync(address, username, AccessOutcome.Reconnected);
+                    }
+                    else if (!IsAllowed(username))
+                    {
+                        await LogAsync(address, username, AccessOutcome.UnknownUsername);
+                        return;
+                    }
+                    else if (string.IsNullOrEmpty(username) && _live.Current.KeepOutNoUsername)
+                    {
+                        await LogAsync(address, username, AccessOutcome.NoUsername);
                         return;
                     }
                     else if (_live.Current.Others == OthersMode.LetIn)
                     {
                         await LogAsync(address, username, AccessOutcome.Allowed);
                     }
-                    else if (IsReconnect(address))
-                    {
-                        await LogAsync(address, username, AccessOutcome.Reconnected);
-                    }
                     else
                     {
-                        if (!IsAllowed(username))
-                        {
-                            await LogAsync(address, username, AccessOutcome.UnknownUsername);
-                            return;
-                        }
-
                         if (IsBlocked(address))
                         {
                             await LogAsync(address, username, AccessOutcome.Blocked);
@@ -196,10 +207,6 @@ namespace mk.rdp.doorbell.core
             return username.Length > UsernameLength ? username[..UsernameLength] : username;
         }
 
-        private bool IsTrusted(IPAddress address)
-        {
-            return _live.Trusted.Any(x => x.Contains(address));
-        }
 
         // after an approval mstsc reconnects, often with the username typed at the login prompt
         private bool IsReconnect(IPAddress address)

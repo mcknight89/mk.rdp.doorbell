@@ -43,6 +43,8 @@ namespace mk.rdp.doorbell.desktop
 
             if (!string.IsNullOrEmpty(entry.By) && entry.Outcome is AccessOutcome.Approved or AccessOutcome.Denied)
                 parts.Add($"{(entry.Outcome == AccessOutcome.Denied ? "denied" : "approved")} by {entry.By}");
+            if (!string.IsNullOrEmpty(entry.By) && entry.Outcome == AccessOutcome.Trusted)
+                parts.Add($"trusted for {entry.By}");
             if (!string.IsNullOrEmpty(entry.By) && entry.Outcome == AccessOutcome.OnBlocklist)
                 parts.Add($"on {entry.By}");
 
@@ -73,7 +75,7 @@ namespace mk.rdp.doorbell.desktop
             });
             Time = time;
             if (!string.IsNullOrEmpty(entry.Problems))
-                Problems = $"Didn't work: {entry.Problems}";
+                Problems = $"Failed: {entry.Problems}";
         }
 
         public VisitKind Kind { get; }
@@ -103,6 +105,7 @@ namespace mk.rdp.doorbell.desktop
                 AccessOutcome.UnknownUsername => "nobody has this username",
                 AccessOutcome.Trusted => "trusted address",
                 AccessOutcome.NotTrusted => "not a trusted address",
+                AccessOutcome.NoUsername => "no username sent",
                 AccessOutcome.AlreadyAsking => "already waiting on your answer",
                 AccessOutcome.Blocked => "you denied them earlier",
                 AccessOutcome.TooManyAsks => "too many tries this hour",
@@ -123,6 +126,7 @@ namespace mk.rdp.doorbell.desktop
                 AccessOutcome.Allowed => "Let in",
                 AccessOutcome.OnBlocklist => "Blocklist",
                 AccessOutcome.NotTrusted => "Not trusted",
+                AccessOutcome.NoUsername => "No username",
                 AccessOutcome.Closed => "Left",
                 AccessOutcome.Denied => "Denied",
                 AccessOutcome.NoAnswer => "No answer",

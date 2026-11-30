@@ -27,6 +27,10 @@ namespace mk.rdp.doorbell.desktop.Pages
                 await SaveDraftAsync();
             };
             Guide.Left += ShowDetails;
+            Times.Changed += ShowBypass;
+            Times.Changed += _save.Poke;
+            Addresses.Changed += ShowBypass;
+            Addresses.Changed += _save.Poke;
         }
 
         public void Refresh()
@@ -36,8 +40,8 @@ namespace mk.rdp.doorbell.desktop.Pages
 
             ModeNote.Text = _state.Settings.Others switch
             {
-                OthersMode.LetIn => "Nobody is asked right now: everyone else is let in. Change it under Rules.",
-                OthersMode.KeepOut => "Nobody is asked right now: only trusted addresses get in. Change it under Rules.",
+                OthersMode.LetIn => "Doorbell is off, all other connections are allowed (see Rules)",
+                OthersMode.KeepOut => "Doorbell is off, all other connections are blocked (see Rules)",
                 _ => ""
             };
 
@@ -46,18 +50,32 @@ namespace mk.rdp.doorbell.desktop.Pages
             Empty.Visibility = people.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (people.Count > 0 && !_state.CanApprove() && ListNote.Text == "")
-                ListNote.Text = "Nobody is asked about everyone else, so connections with no username are kept out.";
+                ListNote.Text = "No one is set to answer for everyone else, connections without a username are blocked";
         }
 
-        private async void TestPerson_Click(object sender, RoutedEventArgs e)
+        private async void TestDraft_Click(object sender, RoutedEventArgs e)
         {
-            var person = (Person)((Button)sender).Tag;
-            ListNote.Text = $"Sending a test to {person.Name}...";
+            await _save.FlushAsync();
+            SavedNote.Text = "Sending test...";
+            var failed = await _state.Settings.SendTestAsync(_draft, AppState.Http, CancellationToken.None);
+            SavedNote.Text = failed.Count == 0 ? "Test sent" : $"Failed: {string.Join("; ", failed)}";
+        }
 
-            var failed = await _state.Settings.SendTestAsync(person, AppState.Http, CancellationToken.None);
-            ListNote.Text = failed.Count == 0
-                ? $"Sent. {person.Name}'s phone should buzz."
-                : $"Couldn't reach {person.Name} on {string.Join("; ", failed)}";
+        // a test through one way, with the result on that way's row
+        private async void TestWay_Click(object sender, RoutedEventArgs e)
+        {
+            var button = (Button)sender;
+            var way = (string)button.Tag;
+            var status = way switch { "HomeAssistant" => HaStatus, "Telegram" => TgStatus, _ => NtfyStatus };
+
+            await _save.FlushAsync();
+            button.IsEnabled = false;
+            status.Text = "Sending...";
+            status.Foreground = (Brush)FindResource("Muted");
+            var failed = await _state.Settings.SendTestAsync(_draft, AppState.Http, CancellationToken.None, way);
+            status.Text = failed.Count == 0 ? "Test sent" : string.Join("; ", failed);
+            status.Foreground = (Brush)FindResource(failed.Count == 0 ? "Good" : "Bad");
+            button.IsEnabled = true;
         }
 
         private void AddPerson_Click(object sender, RoutedEventArgs e)
@@ -82,7 +100,11 @@ namespace mk.rdp.doorbell.desktop.Pages
             NameBox.Text = person.Name;
             UsernamesBox.Text = string.Join(", ", person.Usernames);
             OthersBox.IsChecked = person.AsksAboutOthers;
+            BypassList.SelectedIndex = (int)person.Bypass;
             _filling = false;
+            Times.Show(_draft.Times);
+            Addresses.Show(_draft.TrustedAddresses);
+            ShowBypass();
             DeleteButton.Visibility = isNew ? Visibility.Collapsed : Visibility.Visible;
             EditorError.Text = "";
             SavedNote.Text = "";
@@ -99,13 +121,15 @@ namespace mk.rdp.doorbell.desktop.Pages
             Guide.Visibility = Visibility.Collapsed;
             Details.Visibility = Visibility.Visible;
 
-            ShowWay(HaStatus, HaSetUp, HaRemove, _draft.HomeAssistantPhones.Count > 0, $"Asks {string.Join(", ", _draft.HomeAssistantPhones.Select(Person.PhoneName))}");
-            ShowWay(TgStatus, TgSetUp, TgRemove, _draft.TelegramChatId != 0, "Paired");
-            ShowWay(NtfyStatus, NtfySetUp, NtfyRemove, _draft.NtfyTopic != "", "Set up");
+            ShowWay(HaStatus, HaSetUp, HaRemove, HaTest, _draft.HomeAssistantPhones.Count > 0, $"Asks {string.Join(", ", _draft.HomeAssistantPhones.Select(Person.PhoneName))}");
+            ShowWay(TgStatus, TgSetUp, TgRemove, TgTest, _draft.TelegramChatId != 0, "Paired");
+            ShowWay(NtfyStatus, NtfySetUp, NtfyRemove, NtfyTest, _draft.NtfyTopic != "", "Set up");
+            TestButton.IsEnabled = _draft.HasConnector;
         }
 
-        private void ShowWay(TextBlock status, Button setUp, Button remove, bool on, string onText)
+        private void ShowWay(TextBlock status, Button setUp, Button remove, Button test, bool on, string onText)
         {
+            test.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             status.Text = on ? onText : "Not set up";
             status.Foreground = (Brush)FindResource(on ? "Good" : "Faint");
             setUp.Content = on ? "Change" : "Set up";
@@ -132,6 +156,38 @@ namespace mk.rdp.doorbell.desktop.Pages
                 _save.Poke();
         }
 
+        private void Bypass_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (_filling || BypassList.SelectedItem is not FrameworkElement item)
+                return;
+
+            _draft.Bypass = Enum.Parse<BypassMode>((string)item.Tag);
+            if (_draft.Bypass == BypassMode.AtTimes && _draft.Times.Count == 0)
+            {
+                _draft.Times.Add(ScheduleTimes.WorkingHours());
+                Times.Show(_draft.Times);
+            }
+
+            ShowBypass();
+            _save.Poke();
+        }
+
+        // bypass only means something once there's an IP to bypass from
+        private void ShowBypass()
+        {
+            var hasIp = _draft.TrustedAddresses.Any(x => AddressRange.TryParse(x, out _));
+            BypassRow.IsEnabled = hasIp;
+            BypassRow.Opacity = hasIp ? 1 : 0.5;
+            Times.Visibility = hasIp && _draft.Bypass == BypassMode.AtTimes ? Visibility.Visible : Visibility.Collapsed;
+            BypassNote.Text = !hasIp ? "No valid IPs" : _draft.Bypass switch
+            {
+                BypassMode.Always => "From these IPs they come straight in at any time.",
+                BypassMode.AtTimes when _draft.Times.Any(x => x.Problem() == "") => "From these IPs they come straight in at these times. Other times, the doorbell asks.",
+                BypassMode.AtTimes => "No valid times set, the doorbell will always ask",
+                _ => "The doorbell asks every time, even from these IPs."
+            };
+        }
+
         private async void Others_Click(object sender, RoutedEventArgs e)
         {
             await SaveDraftAsync();
@@ -143,7 +199,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             var name = NameBox.Text.Trim();
             if (name == "")
             {
-                EditorError.Text = "Give them a name.";
+                EditorError.Text = "Name is required";
                 return;
             }
 
@@ -177,7 +233,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             DeleteButton.Visibility = Visibility.Visible;
 
             await _state.ApplyAsync();
-            SavedNote.Text = "Saved.";
+            SavedNote.Text = "Saved";
         }
 
         private async void DeletePerson_Click(object sender, RoutedEventArgs e)
@@ -244,15 +300,23 @@ namespace mk.rdp.doorbell.desktop.Pages
                 Initial = person.Name.Length > 0 ? person.Name[..1].ToUpperInvariant() : "?";
 
                 var ways = AppState.WaysOf(person);
-                Ways = ways == "" ? "Nothing set up yet" : ways;
-                WaysBrush = (Brush)owner.FindResource(ways == "" ? "Warn" : "Muted");
-
                 var covers = new List<string>();
                 if (person.Usernames.Count > 0)
                     covers.Add(string.Join(", ", person.Usernames));
                 if (person.AsksAboutOthers)
-                    covers.Add(person.Usernames.Count > 0 ? "and everyone else" : "Everyone");
-                Covers = string.Join(" ", covers);
+                    covers.Add(person.Usernames.Count > 0 ? "everyone else" : "everyone");
+                var asks = covers.Count == 0 ? "" : $"  ·  asked about {string.Join(" and ", covers)}";
+                Summary = ways == "" ? "No way to ask set up" : ways + asks;
+                SummaryBrush = (Brush)owner.FindResource(ways == "" ? "Warn" : "Muted");
+
+                var count = person.TrustedAddresses.Count(x => AddressRange.TryParse(x, out _));
+                var ips = count == 1 ? "1 trusted IP" : $"{count} trusted IPs";
+                Access = count == 0 ? "" : person.Bypass switch
+                {
+                    BypassMode.Always => $"{ips}  ·  Bypass: any time",
+                    BypassMode.AtTimes => $"{ips}  ·  Bypass: {string.Join("; ", person.Times.Select(x => x.Describe()))}",
+                    _ => ips
+                };
             }
 
             public Person Person { get; }
@@ -261,11 +325,11 @@ namespace mk.rdp.doorbell.desktop.Pages
 
             public string Initial { get; }
 
-            public string Ways { get; }
+            public string Summary { get; }
 
-            public Brush WaysBrush { get; }
+            public Brush SummaryBrush { get; }
 
-            public string Covers { get; }
+            public string Access { get; }
         }
     }
 }

@@ -23,7 +23,7 @@ namespace mk.rdp.doorbell.core
         public async Task<bool> ApproveAsync(IPAddress address, string? username, CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(_topic))
-                throw new InvalidOperationException("No ntfy topic is set");
+                throw new InvalidOperationException("No ntfy topic set");
 
             var server = _settings.Server.TrimEnd('/');
             var answers = $"{server}/{_topic}-answers";
@@ -65,13 +65,13 @@ namespace mk.rdp.doorbell.core
                     return false;
             }
 
-            throw new IOException("ntfy closed the connection before an answer came back");
+            throw new IOException("Connection to ntfy closed");
         }
 
         public async Task SendTestAsync(CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(_topic))
-                throw new InvalidOperationException("No ntfy topic is set");
+                throw new InvalidOperationException("No ntfy topic set");
 
             var message = new
             {

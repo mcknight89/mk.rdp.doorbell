@@ -1,5 +1,15 @@
+using System.Net;
+
 namespace mk.rdp.doorbell.core
 {
+    // whether a person's trusted addresses skip the doorbell
+    public enum BypassMode
+    {
+        Never,
+        Always,
+        AtTimes
+    }
+
     // someone who can approve connections, and the ways to reach them
     public class Person
     {
@@ -22,6 +32,14 @@ namespace mk.rdp.doorbell.core
 
         public string NtfyTopic { get; set; } = "";
 
+        // allowed to connect when only trusted addresses may; the doorbell still asks unless they bypass it
+        public List<string> TrustedAddresses { get; set; } = [];
+
+        public BypassMode Bypass { get; set; }
+
+        // when AtTimes: the times their trusted addresses skip the doorbell
+        public List<ScheduleTimes> Times { get; set; } = [];
+
         public bool HasConnector => HomeAssistantPhones.Count > 0 || TelegramChatId != 0 || NtfyTopic != "";
 
         // "pixel 10a" for notify.mobile_app_pixel_10a
@@ -35,6 +53,33 @@ namespace mk.rdp.doorbell.core
             return Usernames.Any(x => string.Equals(Shorten(x), Shorten(username), StringComparison.OrdinalIgnoreCase));
         }
 
+        // half-typed addresses don't count
+        public bool HasAddress(IPAddress address)
+        {
+            foreach (var text in TrustedAddresses)
+            {
+                if (AddressRange.TryParse(text, out var range) && range.Contains(address))
+                    return true;
+            }
+
+            return false;
+        }
+
+        public bool BypassesFrom(IPAddress address, DateTime now)
+        {
+            return IsBypassTime(now) && HasAddress(address);
+        }
+
+        public bool IsBypassTime(DateTime now)
+        {
+            return Bypass switch
+            {
+                BypassMode.Always => true,
+                BypassMode.AtTimes => Times.Any(x => x.Allows(now)),
+                _ => false
+            };
+        }
+
         public Person Copy()
         {
             return new Person
@@ -45,7 +90,10 @@ namespace mk.rdp.doorbell.core
                 AsksAboutOthers = AsksAboutOthers,
                 HomeAssistantPhones = [.. HomeAssistantPhones],
                 TelegramChatId = TelegramChatId,
-                NtfyTopic = NtfyTopic
+                NtfyTopic = NtfyTopic,
+                TrustedAddresses = [.. TrustedAddresses],
+                Bypass = Bypass,
+                Times = Times.Select(x => new ScheduleTimes { Days = [.. x.Days], From = x.From, To = x.To }).ToList()
             };
         }
 

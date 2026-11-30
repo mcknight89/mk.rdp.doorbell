@@ -134,6 +134,65 @@ namespace mk.rdp.doorbell.tests
         }
 
         [Fact]
+        public async Task AsksHomeAssistantAndTelegramTogether()
+        {
+            using var ha = new FakeHomeAssistant();
+            using var telegram = new FakeTelegram();
+            using var http = new HttpClient();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+            var settings = new DoorbellSettings
+            {
+                HomeAssistant = new HomeAssistantSettings { Url = ha.Url, Token = FakeHomeAssistant.Token },
+                Telegram = new TelegramSettings { BotToken = FakeTelegram.Token, ApiBase = telegram.Url }
+            };
+            settings.People.Add(new Person { Name = "Mike", AsksAboutOthers = true, HomeAssistantPhones = ["mobile_app_pixel"], TelegramChatId = 1001 });
+
+            var asking = new PeopleAsker(new LiveSettings(settings), http).AskAsync(Address, null, [], cts.Token);
+            await telegram.Sent.WaitAsync(cts.Token);
+            await ha.Notified.WaitAsync(cts.Token);
+            while (ha.SubscriberCount < 1)
+                await Task.Delay(20, cts.Token);
+
+            var approve = ha.Bodies.Last().GetProperty("data").GetProperty("actions")[0].GetProperty("action").GetString()!;
+            await ha.TapAsync(approve);
+
+            var answer = await asking;
+            Assert.Equal("Mike (Home Assistant, pixel)", answer.By);
+            while (telegram.Edits.Count == 0)
+                await Task.Delay(20, cts.Token);
+            Assert.EndsWith("Approved by Mike (Home Assistant, pixel)", telegram.Edits.Single());
+        }
+
+        [Fact]
+        public async Task ClearsTheHomeAssistantPromptWhenTelegramAnswers()
+        {
+            using var ha = new FakeHomeAssistant();
+            using var telegram = new FakeTelegram();
+            using var http = new HttpClient();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+            var settings = new DoorbellSettings
+            {
+                HomeAssistant = new HomeAssistantSettings { Url = ha.Url, Token = FakeHomeAssistant.Token },
+                Telegram = new TelegramSettings { BotToken = FakeTelegram.Token, ApiBase = telegram.Url }
+            };
+            settings.People.Add(new Person { Name = "Mike", AsksAboutOthers = true, HomeAssistantPhones = ["mobile_app_pixel"], TelegramChatId = 1001 });
+
+            var asking = new PeopleAsker(new LiveSettings(settings), http).AskAsync(Address, null, [], cts.Token);
+            var sent = await telegram.Sent.WaitAsync(cts.Token);
+            await ha.Notified.WaitAsync(cts.Token);
+            var deny = sent.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][1].GetProperty("callback_data").GetString()!;
+            telegram.Tap(1001, deny);
+
+            var answer = await asking;
+            Assert.False(answer.Approved);
+            Assert.Equal("Mike (Telegram)", answer.By);
+            while (!ha.Bodies.ToList().Any(x => x.GetProperty("message").GetString() == "clear_notification"))
+                await Task.Delay(20, cts.Token);
+        }
+
+        [Fact]
         public async Task FailsWhenNobodyIsSetUp()
         {
             var settings = new DoorbellSettings();

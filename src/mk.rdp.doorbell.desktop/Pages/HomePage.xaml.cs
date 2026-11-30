@@ -63,19 +63,19 @@ namespace mk.rdp.doorbell.desktop.Pages
             var problems = (_rdpBlocked || settings.IgnoreDirectRdp ? 0 : 1) + (_portOpen || settings.IgnoreClosedPort ? 0 : 1);
 
             if (_status == null)
-                SetHero(Cross, "Bad", "Not installed", "Install the doorbell to start guarding Remote Desktop.", "Install the doorbell");
+                SetHero(Cross, "Bad", "Not installed", "Nothing is answering connections", "Install the doorbell");
             else if (_status != ServiceControllerStatus.Running)
-                SetHero(Cross, "Bad", "The doorbell is off", "Nobody can connect through it.", "Start the doorbell");
+                SetHero(Cross, "Bad", "The doorbell is off", "Nothing is answering connections", "Start the doorbell");
             else if (_state.IsAsking && !_state.CanApprove())
-                SetHero(Warning, "Warn", "Nobody to ask", "Add someone who can approve connections.", "Add a person");
+                SetHero(Warning, "Warn", "Nobody to ask", "Add someone who can approve connections", "Add a person");
             else if (problems > 0)
-                SetHero(Warning, "Warn", "Almost protected", problems == 1 ? "One thing to sort out below." : "Two things to sort out below.", null);
+                SetHero(Warning, "Warn", "Almost protected", problems == 1 ? "1 issue below" : "2 issues below", null);
             else
                 SetHero(Check, "Good", "You're protected", settings.Others switch
                 {
-                    OthersMode.LetIn => "Trusted addresses and blocklists decide who gets in.",
-                    OthersMode.KeepOut => "Only trusted addresses get in.",
-                    _ => "Connections wait for an approval."
+                    OthersMode.LetIn => "Everyone else is let in",
+                    OthersMode.KeepOut => "Everyone else is blocked",
+                    _ => "Connections wait for approval"
                 }, null);
         }
 
@@ -102,6 +102,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             else
                 SetRow(ServiceIcon, Cross, "Bad", ServiceTitle, "Stopped", ServiceText, "Nothing is answering connections");
 
+            ServiceRow.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             StartButton.Visibility = _status != null && !running ? Visibility.Visible : Visibility.Collapsed;
             RestartButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             StopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
@@ -120,13 +121,15 @@ namespace mk.rdp.doorbell.desktop.Pages
             {
                 var names = string.Join(", ", approvers.Select(x => x.Name));
                 SetRow(PhoneIcon, Check, "Good", PhoneTitle, approvers.Count == 1 ? $"{names} approves" : $"{approvers.Count} people approve", PhoneText, approvers.Count == 1 ? AppState.WaysOf(approvers[0]) : names);
-                PhoneButton.Content = "Send a test";
+                PhoneButton.Content = null;
             }
             else
             {
                 SetRow(PhoneIcon, Warning, "Warn", PhoneTitle, "Nobody to ask", PhoneText, "Everyone who connects is kept out");
                 PhoneButton.Content = "Set up";
             }
+
+            PhoneButton.Visibility = PhoneButton.Content == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ShowFirewall()
@@ -143,6 +146,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             FirewallFix.Visibility = !_rdpBlocked && !_state.Settings.IgnoreDirectRdp ? Visibility.Visible : Visibility.Collapsed;
             FirewallIgnore.Visibility = _rdpBlocked ? Visibility.Collapsed : Visibility.Visible;
             FirewallIgnore.Content = _state.Settings.IgnoreDirectRdp ? "Stop ignoring" : "Ignore";
+            FirewallRow.Visibility = !_rdpBlocked && _state.Settings.IgnoreDirectRdp ? Visibility.Collapsed : Visibility.Visible;
         }
 
         private void ShowPort()
@@ -159,10 +163,12 @@ namespace mk.rdp.doorbell.desktop.Pages
             PortFix.Visibility = !_portOpen && !_state.Settings.IgnoreClosedPort ? Visibility.Visible : Visibility.Collapsed;
             PortIgnore.Visibility = _portOpen ? Visibility.Collapsed : Visibility.Visible;
             PortIgnore.Content = _state.Settings.IgnoreClosedPort ? "Stop ignoring" : "Ignore";
+            PortRow.Visibility = !_portOpen && _state.Settings.IgnoreClosedPort ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        // counted once, the files only change daily
+        // counted once, the files only change daily; only the service downloads them
         private string? _listsText;
+        private bool _listsRunning;
 
         private void ShowLists()
         {
@@ -174,15 +180,19 @@ namespace mk.rdp.doorbell.desktop.Pages
                 return;
             }
 
+            var running = _status == ServiceControllerStatus.Running;
+            if (running != _listsRunning)
+                _listsText = null;
+            _listsRunning = running;
             _listsText ??= string.Join(", ", _state.BlocklistStatus().Where(x => on.Contains(x.Feed.Id))
-                .Select(x => x.Updated == null ? $"{x.Feed.Name} downloading" : $"{x.Feed.Name} {x.Count:N0}"));
+                .Select(x => x.Updated != null ? $"{x.Feed.Name} {x.Count:N0}" : running ? $"{x.Feed.Name} downloading" : $"{x.Feed.Name} not downloaded"));
             SetRow(ListsIcon, Check, "Good", ListsTitle, on.Count == 1 ? "1 blocklist on" : $"{on.Count} blocklists on", ListsText, _listsText);
             ListsButton.Visibility = Visibility.Collapsed;
         }
 
         private void Lists_Click(object sender, RoutedEventArgs e)
         {
-            _go("Access:Addresses");
+            _go("Access:Rules");
         }
 
         private void SetRow(TextBlock icon, string glyph, string colour, TextBlock title, string titleText, TextBlock text, string detail)
@@ -284,13 +294,13 @@ namespace mk.rdp.doorbell.desktop.Pages
             foreach (var person in _state.Approvers)
                 failed.AddRange((await _state.Settings.SendTestAsync(person, AppState.Http, CancellationToken.None)).Select(x => $"{person.Name}, {x}"));
 
-            ActionNote.Text = failed.Count == 0 ? "Sent." : $"Couldn't reach {string.Join("; ", failed)}";
+            ActionNote.Text = failed.Count == 0 ? "Sent." : $"Failed: {string.Join("; ", failed)}";
         }
 
         private void FirewallFix_Click(object sender, RoutedEventArgs e)
         {
             _state.BlockDirectRdp();
-            ActionNote.Text = "Blocked. Undo it in Settings.";
+            ActionNote.Text = "Blocked, undo in Settings";
         }
 
         private void FirewallIgnore_Click(object sender, RoutedEventArgs e)

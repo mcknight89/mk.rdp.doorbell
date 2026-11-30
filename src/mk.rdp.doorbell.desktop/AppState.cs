@@ -60,7 +60,7 @@ namespace mk.rdp.doorbell.desktop
             }
             catch (Exception e)
             {
-                problem = $"Couldn't do that. {e.Message}";
+                problem = e.Message;
             }
 
             NotifyChanged();

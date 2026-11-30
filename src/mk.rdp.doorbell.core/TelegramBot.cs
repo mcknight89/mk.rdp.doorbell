@@ -69,7 +69,7 @@ namespace mk.rdp.doorbell.core
         private async Task<JsonElement> CallAsync(string method, object body, CancellationToken token)
         {
             if (string.IsNullOrWhiteSpace(_settings.BotToken))
-                throw new InvalidOperationException("No Telegram bot token is set");
+                throw new InvalidOperationException("No Telegram bot token set");
 
             using var response = await _http.PostAsJsonAsync($"{_settings.ApiBase.TrimEnd('/')}/bot{_settings.BotToken}/{method}", body, token);
             var json = await response.Content.ReadFromJsonAsync<JsonElement>(token);
@@ -77,7 +77,7 @@ namespace mk.rdp.doorbell.core
             if (!json.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
             {
                 var reason = json.TryGetProperty("description", out var d) ? d.GetString() : $"status {(int)response.StatusCode}";
-                throw new InvalidOperationException($"Telegram said: {reason}");
+                throw new InvalidOperationException($"Telegram error: {reason}");
             }
 
             return json.GetProperty("result").Clone();

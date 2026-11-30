@@ -3,8 +3,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:mk.rdp.doorbell.desktop.Pages">
     <UserControl.Resources>
+        <!-- a way to ask: icon, name and status, then its buttons -->
         <Style x:Key="WayRow" TargetType="Grid">
-            <Setter Property="Margin" Value="0,10"/>
+            <Setter Property="Margin" Value="0,9"/>
         </Style>
     </UserControl.Resources>
     <StackPanel>
@@ -12,130 +13,164 @@
 
         <!-- people -->
         <StackPanel x:Name="List">
-            <ItemsControl x:Name="People" Margin="0,16,0,0">
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Border Style="{StaticResource Section}" Margin="0,0,0,10">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Width="38" Height="38" CornerRadius="19" Background="{StaticResource AccentDim}" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
-                                    <TextBlock Text="{Binding Ways}" Style="{StaticResource Small}" Foreground="{Binding WaysBrush}" Margin="0,2,0,0"/>
-                                    <TextBlock Text="{Binding Covers}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button Content="Send a test" Tag="{Binding Person}" Click="TestPerson_Click"/>
-                                    <Button Content="Edit" Margin="8,0,0,0" Tag="{Binding Person}" Click="EditPerson_Click"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock x:Name="Empty" Style="{StaticResource Note}" Margin="0,16,0,0" Text="Nobody yet. Add the first person who can approve connections."/>
-            <Button Content="Add a person" Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,6,0,0" Click="AddPerson_Click"/>
-            <TextBlock x:Name="ListNote" Style="{StaticResource Note}" Margin="0,10,0,0"/>
+            <Border Style="{StaticResource Section}" Padding="18,6,18,14">
+                <StackPanel>
+                    <ItemsControl x:Name="People">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource RowButton}" Margin="-12,0" Tag="{Binding Person}" Click="EditPerson_Click">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Width="32" Height="32" CornerRadius="16" Background="{StaticResource AccentDim}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Accent}"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                            <TextBlock Text="{Binding Summary}" Style="{StaticResource Small}" Foreground="{Binding SummaryBrush}" Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding Access}" Style="{StaticResource Note}" FontSize="12" Foreground="{StaticResource Faint}" Margin="0,1,0,0"/>
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{StaticResource Faint}"/>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="Empty" Style="{StaticResource Note}" Margin="0,8,0,0" Text="No one added yet"/>
+                    <Button Content="Add a person" Style="{StaticResource Primary}" HorizontalAlignment="Left" Margin="0,12,0,0" Click="AddPerson_Click"/>
+                </StackPanel>
+            </Border>
+            <TextBlock x:Name="ListNote" Style="{StaticResource Note}" Margin="2,10,0,0"/>
         </StackPanel>
 
         <!-- one person -->
-        <Border x:Name="Editor" Style="{StaticResource Section}" Margin="0,16,0,0" Visibility="Collapsed">
-            <StackPanel>
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Done" Style="{StaticResource Link}" VerticalAlignment="Top" Click="DoneEdit_Click"/>
-                    <TextBlock x:Name="EditorTitle" Style="{StaticResource Heading}"/>
+        <StackPanel x:Name="Editor" Visibility="Collapsed">
+            <DockPanel Margin="0,16,0,0">
+                <Button x:Name="TestButton" DockPanel.Dock="Right" Content="Test all" VerticalAlignment="Center" Click="TestDraft_Click"/>
+                <Button DockPanel.Dock="Left" Content="People" Style="{StaticResource Link}" FontSize="17" VerticalAlignment="Center" Click="DoneEdit_Click"/>
+                <TextBlock DockPanel.Dock="Left" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="11" Foreground="{StaticResource Faint}" Margin="10,2,10,0"/>
+                <TextBlock x:Name="EditorTitle" Style="{StaticResource Heading}" FontSize="17" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <StackPanel x:Name="Details">
+                <Border Style="{StaticResource Section}" Padding="18,4">
+                    <StackPanel>
+                        <local:Row>
+                            <TextBlock Text="Name" VerticalAlignment="Center"/>
+                            <TextBox x:Name="NameBox" Grid.Column="1" Width="280" TextChanged="Field_Changed"/>
+                        </local:Row>
+                        <Border Style="{StaticResource Divider}"/>
+                        <local:Row>
+                            <StackPanel Style="{StaticResource RowText}">
+                                <TextBlock Text="Usernames"/>
+                                <TextBlock Style="{StaticResource Small}" Text="Optional, separate with commas"/>
+                            </StackPanel>
+                            <TextBox x:Name="UsernamesBox" Grid.Column="1" Width="280" VerticalAlignment="Center" TextChanged="Field_Changed"/>
+                        </local:Row>
+                        <Border Style="{StaticResource Divider}"/>
+                        <local:Row>
+                            <StackPanel Style="{StaticResource RowText}">
+                                <TextBlock Text="Ask about everyone else"/>
+                                <TextBlock Style="{StaticResource Small}" Text="Unknown usernames and connections with no username"/>
+                            </StackPanel>
+                            <CheckBox x:Name="OthersBox" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="Others_Click"/>
+                        </local:Row>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}" Padding="18,14,18,6">
+                    <StackPanel>
+                        <TextBlock Text="Ways to ask" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
+                        <Grid Style="{StaticResource WayRow}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE80F;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Home Assistant"/>
+                                <TextBlock x:Name="HaStatus" Style="{StaticResource Small}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button x:Name="HaRemove" Content="&#xE711;" Style="{StaticResource IconLink}" ToolTip="Remove" Margin="0,0,10,0" Click="HaRemove_Click"/>
+                                <Button x:Name="HaTest" Content="Test" Tag="HomeAssistant" Margin="0,0,8,0" Click="TestWay_Click"/>
+                                <Button x:Name="HaSetUp" Click="HaSetUp_Click"/>
+                            </StackPanel>
+                        </Grid>
+                        <Border Style="{StaticResource Divider}"/>
+                        <Grid Style="{StaticResource WayRow}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE724;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Telegram"/>
+                                <TextBlock x:Name="TgStatus" Style="{StaticResource Small}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button x:Name="TgRemove" Content="&#xE711;" Style="{StaticResource IconLink}" ToolTip="Remove" Margin="0,0,10,0" Click="TgRemove_Click"/>
+                                <Button x:Name="TgTest" Content="Test" Tag="Telegram" Margin="0,0,8,0" Click="TestWay_Click"/>
+                                <Button x:Name="TgSetUp" Click="TgSetUp_Click"/>
+                            </StackPanel>
+                        </Grid>
+                        <Border Style="{StaticResource Divider}"/>
+                        <Grid Style="{StaticResource WayRow}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="32"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xEA8F;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="ntfy"/>
+                                <TextBlock x:Name="NtfyStatus" Style="{StaticResource Small}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                <Button x:Name="NtfyRemove" Content="&#xE711;" Style="{StaticResource IconLink}" ToolTip="Remove" Margin="0,0,10,0" Click="NtfyRemove_Click"/>
+                                <Button x:Name="NtfyTest" Content="Test" Tag="Ntfy" Margin="0,0,8,0" Click="TestWay_Click"/>
+                                <Button x:Name="NtfySetUp" Click="NtfySetUp_Click"/>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Section}">
+                    <StackPanel>
+                        <TextBlock Text="Trusted IPs" Style="{StaticResource Heading}"/>
+                        <local:AddressesEditor x:Name="Addresses" Margin="0,2,0,6"/>
+                        <Border Style="{StaticResource Divider}"/>
+                        <local:Row x:Name="BypassRow" Margin="0,11,0,0">
+                            <StackPanel Style="{StaticResource RowText}">
+                                <TextBlock Text="Bypass the doorbell"/>
+                                <TextBlock x:Name="BypassNote" Style="{StaticResource Small}"/>
+                            </StackPanel>
+                            <ComboBox x:Name="BypassList" Grid.Column="1" Width="160" VerticalAlignment="Center" SelectionChanged="Bypass_Changed">
+                                <ComboBoxItem Content="Never" Tag="Never"/>
+                                <ComboBoxItem Content="Always" Tag="Always"/>
+                                <ComboBoxItem Content="At set times" Tag="AtTimes"/>
+                            </ComboBox>
+                        </local:Row>
+                        <local:TimesEditor x:Name="Times"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="EditorError" Style="{StaticResource Error}"/>
+                <DockPanel Margin="2,12,0,0">
+                    <Button x:Name="DeleteButton" DockPanel.Dock="Right" Content="Remove this person" Style="{StaticResource Link}" Foreground="{StaticResource Bad}" Click="DeletePerson_Click"/>
+                    <TextBlock x:Name="SavedNote" Style="{StaticResource Note}" Margin="0"/>
                 </DockPanel>
-
-                <StackPanel x:Name="Details">
-                    <TextBlock Text="Name" Margin="0,16,0,0"/>
-                    <TextBox x:Name="NameBox" Margin="0,6,0,0" TextChanged="Field_Changed"/>
-                    <TextBlock Text="Usernames" Margin="0,14,0,0"/>
-                    <TextBox x:Name="UsernamesBox" Margin="0,6,0,0" TextChanged="Field_Changed"/>
-                    <TextBlock Style="{StaticResource Small}" Margin="0,4,0,0" Text="Optional. Separate with commas."/>
-                    <CheckBox x:Name="OthersBox" Style="{StaticResource Switch}" Margin="0,14,0,0" Click="Others_Click">
-                        <TextBlock Text="Also ask about everyone else"/>
-                    </CheckBox>
-                    <TextBlock Style="{StaticResource Small}" Margin="40,4,0,0" Text="Usernames nobody has, and connections with no username."/>
-
-                    <TextBlock Text="Ways to ask" Style="{StaticResource Heading}" Margin="0,22,0,2"/>
-                    <Grid Style="{StaticResource WayRow}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE80F;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="Home Assistant"/>
-                            <TextBlock x:Name="HaStatus" Style="{StaticResource Small}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button x:Name="HaRemove" Content="Remove" Style="{StaticResource Link}" VerticalAlignment="Center" Margin="0,0,14,0" Click="HaRemove_Click"/>
-                            <Button x:Name="HaSetUp" Click="HaSetUp_Click"/>
-                        </StackPanel>
-                    </Grid>
-                    <Border Style="{StaticResource Divider}"/>
-                    <Grid Style="{StaticResource WayRow}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE724;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="Telegram"/>
-                            <TextBlock x:Name="TgStatus" Style="{StaticResource Small}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button x:Name="TgRemove" Content="Remove" Style="{StaticResource Link}" VerticalAlignment="Center" Margin="0,0,14,0" Click="TgRemove_Click"/>
-                            <Button x:Name="TgSetUp" Click="TgSetUp_Click"/>
-                        </StackPanel>
-                    </Grid>
-                    <Border Style="{StaticResource Divider}"/>
-                    <Grid Style="{StaticResource WayRow}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xEA8F;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="ntfy app"/>
-                            <TextBlock x:Name="NtfyStatus" Style="{StaticResource Small}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <Button x:Name="NtfyRemove" Content="Remove" Style="{StaticResource Link}" VerticalAlignment="Center" Margin="0,0,14,0" Click="NtfyRemove_Click"/>
-                            <Button x:Name="NtfySetUp" Click="NtfySetUp_Click"/>
-                        </StackPanel>
-                    </Grid>
-                    <Border Style="{StaticResource Divider}"/>
-                    <Grid Style="{StaticResource WayRow}" Opacity="0.5">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="32"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Text="&#xE774;" Style="{StaticResource Glyph}" Foreground="{StaticResource Accent}"/>
-                        <StackPanel Grid.Column="1">
-                            <TextBlock Text="Web page with a password"/>
-                            <TextBlock Style="{StaticResource Small}" Text="Coming soon"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <TextBlock x:Name="EditorError" Style="{StaticResource Error}"/>
-                    <TextBlock x:Name="SavedNote" Style="{StaticResource Note}" Margin="0,12,0,0"/>
-                    <Button x:Name="DeleteButton" Content="Remove this person" Style="{StaticResource Link}" Foreground="{StaticResource Bad}"
-                            HorizontalAlignment="Left" Margin="0,16,0,0" Click="DeletePerson_Click"/>
-                </StackPanel>
-
-                <!-- setting up one way to ask, a step at a time -->
-                <local:WayGuide x:Name="Guide" Visibility="Collapsed"/>
             </StackPanel>
-        </Border>
+
+            <!-- setting up one way to ask, a step at a time -->
+            <Border Style="{StaticResource Section}" Visibility="{Binding Visibility, ElementName=Guide}">
+                <local:WayGuide x:Name="Guide" Visibility="Collapsed"/>
+            </Border>
+        </StackPanel>
     </StackPanel>
 </UserControl>

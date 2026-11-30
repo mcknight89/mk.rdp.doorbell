@@ -1,6 +1,7 @@
 using System.Reflection;
 using Velopack;
 using Velopack.Sources;
+using mk.rdp.doorbell.core;
 
 namespace mk.rdp.doorbell.desktop
 {
@@ -46,15 +47,15 @@ namespace mk.rdp.doorbell.desktop
             WindowsCommand.Run("schtasks.exe", $"/Delete /F /TN \"{TaskName}\"");
         }
 
-        public static async Task<UpdateInfo?> CheckAsync()
+        public static async Task<UpdateInfo?> CheckAsync(bool dev)
         {
-            return await Manager().CheckForUpdatesAsync();
+            return await Manager(dev).CheckForUpdatesAsync();
         }
 
         // the app restarts on the new version, which then refreshes the service's copy
-        public static async Task InstallAsync(UpdateInfo update, Action<int>? progress)
+        public static async Task InstallAsync(UpdateInfo update, bool dev, Action<int>? progress)
         {
-            var manager = Manager();
+            var manager = Manager(dev);
             await manager.DownloadUpdatesAsync(update, progress);
             manager.ApplyUpdatesAndRestart(update);
         }
@@ -62,18 +63,34 @@ namespace mk.rdp.doorbell.desktop
         // what the scheduled task runs: no window, and the new version only refreshes the service
         public static async Task RunUnattendedAsync()
         {
-            var update = await CheckAsync();
+            var dev = DevUpdatesWanted();
+            var update = await CheckAsync(dev);
             if (update == null)
                 return;
 
-            var manager = Manager();
+            var manager = Manager(dev);
             await manager.DownloadUpdatesAsync(update);
             manager.ApplyUpdatesAndRestart(update, [App.RefreshArgument]);
         }
 
-        private static UpdateManager Manager()
+        private static bool DevUpdatesWanted()
         {
-            return new UpdateManager(new GithubSource(RepoUrl, null, false));
+            try
+            {
+                return DoorbellSettings.Load(AppPaths.Settings).DevUpdates;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
+
+        // dev builds are GitHub pre-releases on their own channel
+        private static UpdateManager Manager(bool dev = false)
+        {
+            return new UpdateManager(new GithubSource(RepoUrl, null, dev), new UpdateOptions { ExplicitChannel = dev ? DevChannel : "win" });
+        }
+
+        public const string DevChannel = "win-dev";
     }
 }

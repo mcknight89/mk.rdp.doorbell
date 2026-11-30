@@ -26,6 +26,10 @@ namespace mk.rdp.doorbell.core
             if (parts.Length > 2 || !IPAddress.TryParse(parts[0], out var address))
                 return false;
 
+            // IPAddress reads "86.1" as 86.0.0.1, which is never what was meant
+            if (address.AddressFamily == AddressFamily.InterNetwork && parts[0].Split('.').Length != 4)
+                return false;
+
             address = Normal(address);
             var max = address.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
             var bits = max;

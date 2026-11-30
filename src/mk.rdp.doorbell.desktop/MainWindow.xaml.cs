@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using mk.rdp.doorbell.core;
 using mk.rdp.doorbell.desktop.Pages;
 
 namespace mk.rdp.doorbell.desktop
@@ -21,7 +22,9 @@ namespace mk.rdp.doorbell.desktop
             _pages["Access"] = new AccessPage(_state);
             _pages["Settings"] = new SettingsPage(_state);
 
-            VersionText.Text = $"Version {Updater.Version}";
+            Title = AppPaths.Name;
+            AppName.Text = AppPaths.Name;
+            Icon = Logo.Source = AppIcon.Create();
 
             _state.Changed += RefreshPage;
             _timer.Tick += (_, _) => RefreshPage();
@@ -91,6 +94,14 @@ namespace mk.rdp.doorbell.desktop
             PageHost.Content = _pages[(string)item.Tag];
             Scroller.ScrollToTop();
             RefreshPage();
+        }
+
+        // the scrollbar takes its width out of the right margin, so pages don't change width as they grow
+        private void Scroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            var right = Scroller.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 18 : 28;
+            if (PageHost.Margin.Right != right)
+                PageHost.Margin = new Thickness(28, 22, right, 28);
         }
 
         private void RefreshPage()

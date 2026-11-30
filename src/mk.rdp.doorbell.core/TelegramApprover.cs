@@ -20,17 +20,18 @@ namespace mk.rdp.doorbell.core
         public async Task<bool> ApproveAsync(IPAddress address, string? username, CancellationToken token)
         {
             if (_chat == 0)
-                throw new InvalidOperationException("No phone is paired with the Telegram bot");
+                throw new InvalidOperationException("No phone paired");
 
             var (approved, _) = await AskAsync(address, username, [_chat], token);
             return approved;
         }
 
         // returns the answer and the chat that gave it
-        public async Task<(bool Approved, long Chat)> AskAsync(IPAddress address, string? username, IReadOnlyList<long> chats, CancellationToken token)
+        // settled says how it ended when it's cancelled because someone answered elsewhere
+        public async Task<(bool Approved, long Chat)> AskAsync(IPAddress address, string? username, IReadOnlyList<long> chats, CancellationToken token, Func<string?>? settled = null)
         {
             if (chats.Count == 0)
-                throw new InvalidOperationException("No phone is paired with the Telegram bot");
+                throw new InvalidOperationException("No phone paired");
 
             var id = ApprovalMessage.NewId();
             var text = ApprovalMessage.For(address, username);
@@ -46,9 +47,23 @@ namespace mk.rdp.doorbell.core
                 }
             };
 
+            // one chat failing shouldn't stop the others being asked
             var sent = new Dictionary<long, long>();
+            Exception? failure = null;
             foreach (var chat in chats)
-                sent[chat] = await _bot.SendAsync(chat, text, buttons, token);
+            {
+                try
+                {
+                    sent[chat] = await _bot.SendAsync(chat, text, buttons, token);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    failure = e;
+                }
+            }
+
+            if (sent.Count == 0)
+                throw failure!;
 
             TelegramTap tap;
             try
@@ -57,7 +72,7 @@ namespace mk.rdp.doorbell.core
             }
             catch (OperationCanceledException)
             {
-                await EditAllAsync(sent, $"{text}\n\nNo answer in time, dropped");
+                await EditAllAsync(sent, $"{text}\n\n{settled?.Invoke() ?? "Timed out, blocked"}");
                 throw;
             }
 
@@ -71,7 +86,7 @@ namespace mk.rdp.doorbell.core
         public async Task SendTestAsync(CancellationToken token)
         {
             if (_chat == 0)
-                throw new InvalidOperationException("No phone is paired with the Telegram bot");
+                throw new InvalidOperationException("No phone paired");
 
             await _bot.SendAsync(_chat, ApprovalMessage.Test, null, token);
         }

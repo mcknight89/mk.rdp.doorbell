@@ -19,7 +19,7 @@ namespace mk.rdp.doorbell.desktop
             var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0)
-                throw new InvalidOperationException($"Windows said no: {output.Trim()}");
+                throw new InvalidOperationException($"Command failed: {output.Trim()}");
         }
     }
 }

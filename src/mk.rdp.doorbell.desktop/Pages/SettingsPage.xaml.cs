@@ -44,10 +44,11 @@ namespace mk.rdp.doorbell.desktop.Pages
         private void ShowUpdates()
         {
             VersionText.Text = $"Version {Updater.Version}";
+            DevUpdatesBox.IsChecked = _state.Settings.DevUpdates;
             UpdateButton.Visibility = _update != null ? Visibility.Visible : Visibility.Collapsed;
             CheckButton.Visibility = Updater.IsInstalled ? Visibility.Visible : Visibility.Collapsed;
             if (!Updater.IsInstalled)
-                UpdateNote.Text = "Updates work once it's installed with the installer.";
+                UpdateNote.Text = "Installed version only";
         }
 
         private async Task CheckAsync()
@@ -59,17 +60,25 @@ namespace mk.rdp.doorbell.desktop.Pages
             UpdateNote.Text = "Checking...";
             try
             {
-                _update = await Updater.CheckAsync();
+                _update = await Updater.CheckAsync(_state.Settings.DevUpdates);
                 UpdateNote.Text = _update != null
                     ? $"Version {_update.TargetFullRelease.Version} is ready."
                     : Updater.CanUpdateUnattended ? "Up to date. New versions install themselves." : "Up to date.";
             }
             catch (Exception e)
             {
-                UpdateNote.Text = $"Couldn't check for updates. {e.Message}";
+                UpdateNote.Text = $"Update check failed: {e.Message}";
             }
 
             ShowUpdates();
+        }
+
+        private async void DevUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            _state.Settings.DevUpdates = DevUpdatesBox.IsChecked == true;
+            _state.Save();
+            _update = null;
+            await CheckAsync();
         }
 
         private async void Check_Click(object sender, RoutedEventArgs e)
@@ -85,7 +94,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             UpdateButton.IsEnabled = false;
             try
             {
-                await Updater.InstallAsync(_update, x => Dispatcher.Invoke(() => UpdateNote.Text = $"Downloading... {x}%"));
+                await Updater.InstallAsync(_update, _state.Settings.DevUpdates, x => Dispatcher.Invoke(() => UpdateNote.Text = $"Downloading... {x}%"));
             }
             catch (Exception ex)
             {
@@ -113,6 +122,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             StopButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             RestartButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             StartWithWindows.IsEnabled = status != null;
+            StartHint.Visibility = status == null ? Visibility.Visible : Visibility.Collapsed;
             StartWithWindows.IsChecked = DoorbellService.StartsWithWindows();
             UninstallButton.Visibility = status != null ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -121,20 +131,24 @@ namespace mk.rdp.doorbell.desktop.Pages
         {
             var rdpPort = _state.Settings.Gateway.RdpPort;
             var open = _state.Firewall.OpenRules(rdpPort).Count > 0;
-            RdpText.Text = open ? $"Remote Desktop's port {rdpPort} is open, so people can skip the doorbell." : $"Remote Desktop's port {rdpPort} is closed.";
-            RdpText.Foreground = (Brush)FindResource(open ? "Warn" : "Text");
+            var ignoreRdp = _state.Settings.IgnoreDirectRdp;
+            RdpText.Text = open ? $"RDP port {rdpPort} is open" : $"RDP port {rdpPort} is closed";
+            RdpHint.Text = !open ? "Remote Desktop is only reachable through the doorbell" : ignoreRdp ? "Ignored" : "Connections can skip the doorbell";
+            RdpText.Foreground = (Brush)FindResource(!open ? "Text" : ignoreRdp ? "Muted" : "Warn");
             BlockButton.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
             UndoButton.Visibility = !open && _state.Settings.BlockedFirewallRules.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             IgnoreRdp.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
-            IgnoreRdp.IsChecked = _state.Settings.IgnoreDirectRdp;
+            IgnoreRdp.Content = ignoreRdp ? "Stop ignoring" : "Ignore";
 
             var port = _state.Settings.Gateway.ListenPort;
             var portOpen = _state.Firewall.IsOpen(port);
-            PortText.Text = portOpen ? $"The doorbell's port {port} is open." : $"The doorbell's port {port} is closed, so only this network can connect.";
-            PortText.Foreground = (Brush)FindResource(portOpen ? "Text" : "Warn");
+            var ignorePort = _state.Settings.IgnoreClosedPort;
+            PortText.Text = portOpen ? $"Doorbell port {port} is open" : $"Doorbell port {port} is closed";
+            PortHint.Text = portOpen ? "Reachable from outside" : ignorePort ? "Ignored" : "Only this network can connect";
+            PortText.Foreground = (Brush)FindResource(portOpen ? "Text" : ignorePort ? "Muted" : "Warn");
             OpenPortButton.Visibility = portOpen ? Visibility.Collapsed : Visibility.Visible;
             IgnorePort.Visibility = portOpen ? Visibility.Collapsed : Visibility.Visible;
-            IgnorePort.IsChecked = _state.Settings.IgnoreClosedPort;
+            IgnorePort.Content = ignorePort ? "Stop ignoring" : "Ignore";
         }
 
         private void Port_Changed(object sender, TextChangedEventArgs e)
@@ -148,23 +162,32 @@ namespace mk.rdp.doorbell.desktop.Pages
             await _savePort.FlushAsync();
         }
 
+        private const string PortHintText = "Remote Desktop clients connect to this port";
+
+        // the port's hint doubles as its error line
+        private void ShowPortNote(string text, bool problem)
+        {
+            PortNote.Text = text;
+            PortNote.Foreground = (Brush)FindResource(problem ? "Warn" : "Faint");
+        }
+
         private async Task SavePortAsync()
         {
             if (!int.TryParse(PortBox.Text.Trim(), out var port) || port is < 1 or > 65535)
             {
-                PortNote.Text = "A number from 1 to 65535.";
+                ShowPortNote("Port must be between 1 and 65535", true);
                 return;
             }
 
             if (port == _state.Settings.Gateway.RdpPort)
             {
-                PortNote.Text = $"{port} is Remote Desktop's own port.";
+                ShowPortNote($"Port {port} is used by Remote Desktop", true);
                 return;
             }
 
             if (port == _state.Settings.Gateway.ListenPort)
             {
-                PortNote.Text = "";
+                ShowPortNote(PortHintText, false);
                 return;
             }
 
@@ -172,18 +195,24 @@ namespace mk.rdp.doorbell.desktop.Pages
             try
             {
                 await _state.ApplyAsync(restart: true);
-                PortNote.Text = "Saved.";
+                ShowPortNote("Saved", false);
             }
             catch (Exception ex)
             {
-                PortNote.Text = $"Saved, but the doorbell couldn't restart. {ex.Message}";
+                ShowPortNote($"Saved, but the service failed to restart: {ex.Message}", true);
             }
         }
 
-        private void Ignore_Click(object sender, RoutedEventArgs e)
+        private void IgnoreRdp_Click(object sender, RoutedEventArgs e)
         {
-            _state.Settings.IgnoreDirectRdp = IgnoreRdp.IsChecked == true;
-            _state.Settings.IgnoreClosedPort = IgnorePort.IsChecked == true;
+            _state.Settings.IgnoreDirectRdp = !_state.Settings.IgnoreDirectRdp;
+            _state.Save();
+            _state.NotifyChanged();
+        }
+
+        private void IgnorePort_Click(object sender, RoutedEventArgs e)
+        {
+            _state.Settings.IgnoreClosedPort = !_state.Settings.IgnoreClosedPort;
             _state.Save();
             _state.NotifyChanged();
         }

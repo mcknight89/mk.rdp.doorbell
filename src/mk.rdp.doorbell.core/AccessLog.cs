@@ -21,7 +21,8 @@ namespace mk.rdp.doorbell.core
         Trusted,
         OnBlocklist,
         NotTrusted,
-        Allowed
+        Allowed,
+        NoUsername
     }
 
     public class AccessEntry

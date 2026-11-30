@@ -30,7 +30,7 @@ namespace mk.rdp.doorbell.core
         {
             CheckSettings();
             if (string.IsNullOrWhiteSpace(_phone))
-                throw new InvalidOperationException("No phone is picked in Home Assistant");
+                throw new InvalidOperationException("No phone selected");
 
             var id = ApprovalMessage.NewId();
 
@@ -52,27 +52,48 @@ namespace mk.rdp.doorbell.core
             };
             await NotifyAsync(ApprovalMessage.For(address, username), data, token);
 
-            while (await ReceiveAsync(socket, token) is JsonElement message)
+            try
             {
-                if (!message.TryGetProperty("event", out var e) || !e.TryGetProperty("data", out var eventData))
-                    continue;
+                while (await ReceiveAsync(socket, token) is JsonElement message)
+                {
+                    if (!message.TryGetProperty("event", out var e) || !e.TryGetProperty("data", out var eventData))
+                        continue;
 
-                var action = eventData.TryGetProperty("action", out var a) ? a.GetString() : null;
-                if (action == ApprovePrefix + id)
-                    return true;
+                    var action = eventData.TryGetProperty("action", out var a) ? a.GetString() : null;
+                    if (action == ApprovePrefix + id)
+                        return true;
 
-                if (action == DenyPrefix + id)
-                    return false;
+                    if (action == DenyPrefix + id)
+                        return false;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                await ClearAsync(id);
+                throw;
             }
 
-            throw new IOException("Home Assistant closed the connection before an answer came back");
+            throw new IOException("Connection to Home Assistant closed");
+        }
+
+        // answered elsewhere or timed out, so the prompt shouldn't stay on the phone
+        private async Task ClearAsync(string id)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await NotifyAsync("clear_notification", new Dictionary<string, object> { ["tag"] = id }, cts.Token);
+            }
+            catch (Exception)
+            {
+            }
         }
 
         public async Task SendTestAsync(CancellationToken token)
         {
             CheckSettings();
             if (string.IsNullOrWhiteSpace(_phone))
-                throw new InvalidOperationException("No phone is picked in Home Assistant");
+                throw new InvalidOperationException("No phone selected");
 
             await NotifyAsync(ApprovalMessage.Test, new Dictionary<string, object>(), token, ApprovalMessage.TestTitle);
         }
@@ -106,7 +127,7 @@ namespace mk.rdp.doorbell.core
         private void CheckSettings()
         {
             if (string.IsNullOrWhiteSpace(_settings.Url) || string.IsNullOrWhiteSpace(_settings.Token))
-                throw new InvalidOperationException("Home Assistant's address and access token aren't set");
+                throw new InvalidOperationException("Home Assistant URL and token not set");
         }
 
         private async Task NotifyAsync(string text, Dictionary<string, object> data, CancellationToken token, string title = ApprovalMessage.Title)
@@ -128,10 +149,10 @@ namespace mk.rdp.doorbell.core
         private static async Task ThrowIfFailedAsync(HttpResponseMessage response)
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized)
-                throw new InvalidOperationException("Home Assistant didn't accept the access token");
+                throw new InvalidOperationException("Invalid Home Assistant token");
 
             if (!response.IsSuccessStatusCode)
-                throw new HttpRequestException($"Home Assistant said {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
+                throw new HttpRequestException($"Home Assistant returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         }
 
         private async Task ListenAsync(ClientWebSocket socket, CancellationToken token)
@@ -145,7 +166,7 @@ namespace mk.rdp.doorbell.core
 
             var auth = await ReceiveAsync(socket, token);
             if (auth?.GetProperty("type").GetString() != "auth_ok")
-                throw new InvalidOperationException("Home Assistant didn't accept the access token");
+                throw new InvalidOperationException("Invalid Home Assistant token");
 
             await SendAsync(socket, new { id = 1, type = "subscribe_events", event_type = ActionEvent }, token);
         }

@@ -6,15 +6,17 @@ namespace mk.rdp.doorbell.desktop
 {
     public static class DoorbellService
     {
-        private const string Name = "RDP Doorbell";
+        private static string Name => AppPaths.Name;
         private static readonly TimeSpan Wait = TimeSpan.FromSeconds(20);
 
         // the service runs its own copy, so an update can replace the app's files while the doorbell keeps answering
-        public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "RDP Doorbell", "Service");
+        public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Name, "Service");
 
         private static string Exe => Path.Combine(Folder, "RdpDoorbell.exe");
 
-        private static string ImagePath => $"\"{Exe}\" {App.ServiceArgument}";
+        private static string Arguments => AppPaths.IsDev ? $"{App.ServiceArgument} {App.DevArgument}" : App.ServiceArgument;
+
+        private static string ImagePath => $"\"{Exe}\" {Arguments}";
 
         // null when the service isn't installed
         public static ServiceControllerStatus? Status()
@@ -78,7 +80,7 @@ namespace mk.rdp.doorbell.desktop
         public static void Install()
         {
             CopyApp();
-            WindowsCommand.Run("sc.exe", $"create \"{Name}\" binPath= \"\\\"{Exe}\\\" {App.ServiceArgument}\" start= auto DisplayName= \"{Name}\"");
+            WindowsCommand.Run("sc.exe", $"create \"{Name}\" binPath= \"\\\"{Exe}\\\" {Arguments}\" start= auto DisplayName= \"{Name}\"");
             WindowsCommand.Run("sc.exe", $"description \"{Name}\" \"Asks your phone before letting a Remote Desktop connection in.\"");
             WindowsCommand.Run("sc.exe", $"failure \"{Name}\" reset= 86400 actions= restart/5000/restart/5000/restart/5000");
             Start();

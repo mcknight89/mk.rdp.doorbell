@@ -1,3 +1,5 @@
+using mk.rdp.doorbell.core;
+
 namespace mk.rdp.doorbell.desktop
 {
     // loopback isn't filtered, so the doorbell still reaches rdp after a block
@@ -9,7 +11,7 @@ namespace mk.rdp.doorbell.desktop
         private const int Inbound = 1;
         private const int Allow = 1;
         private const int AllProfiles = 0x7FFFFFFF;
-        private const string DoorbellRule = "RDP Doorbell";
+        private static string DoorbellRule => AppPaths.Name;
 
         private readonly dynamic _policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2")!)!;
 

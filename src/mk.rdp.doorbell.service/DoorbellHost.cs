@@ -7,8 +7,6 @@ namespace mk.rdp.doorbell.service
 {
     public static class DoorbellHost
     {
-        public const string ServiceName = "RDP Doorbell";
-
         public static void Run()
         {
             var builder = Host.CreateApplicationBuilder();
@@ -24,7 +22,7 @@ namespace mk.rdp.doorbell.service
             downloads.DefaultRequestHeaders.UserAgent.ParseAdd("RDP-Doorbell");
             var blocklists = new Blocklists(AppPaths.Blocklists, downloads);
 
-            builder.Services.AddWindowsService(x => x.ServiceName = ServiceName);
+            builder.Services.AddWindowsService(x => x.ServiceName = AppPaths.Name);
             builder.Services.AddSingleton(live);
             builder.Services.AddSingleton(new AccessLog(AppPaths.AccessLog));
             builder.Services.AddSingleton<IAsker>(new PeopleAsker(live, http));

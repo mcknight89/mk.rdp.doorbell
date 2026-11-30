@@ -1,4 +1,5 @@
 # Pushing a version tag (v0.0.1) makes a release that installed copies find and install by themselves.
+# A dev tag (v0.0.4-dev.1) makes a pre-release on the win-dev channel, for copies with Dev updates on.
 name: Release
 
 on:
@@ -22,6 +23,8 @@ jobs:
         shell: pwsh
         run: |
           "VERSION=$("${{ github.ref_name }}".TrimStart('v'))" >> $env:GITHUB_ENV
+          if ("${{ github.ref_name }}" -like "*-dev*") { "CHANNEL=win-dev" >> $env:GITHUB_ENV; "PRE=--pre" >> $env:GITHUB_ENV }
+          else { "CHANNEL=win" >> $env:GITHUB_ENV; "PRE=" >> $env:GITHUB_ENV }
 
       - name: Test
         run: dotnet test tests/mk.rdp.doorbell.tests -c Release
@@ -34,25 +37,25 @@ jobs:
         run: |
           dotnet tool restore
           # the previous release, so updates can be small (delta) downloads; none yet is fine
-          dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --channel win --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases
+          dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --channel $env:CHANNEL --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases $env:PRE
           if ($LASTEXITCODE -ne 0) { "No earlier release to build on (first release)." }
           dotnet vpk pack --packId RdpDoorbell --packVersion $env:VERSION --packDir publish --mainExe RdpDoorbell.exe `
             --packTitle "RDP Doorbell" --packAuthors "Mike Knights" --icon src/mk.rdp.doorbell.desktop/app.ico `
-            --runtime win-x64 --msi --instLocation PerMachine --channel win --outputDir releases
+            --runtime win-x64 --msi --instLocation PerMachine --channel $env:CHANNEL --outputDir releases
 
       - name: Publish to GitHub Releases
         shell: pwsh
         run: |
           dotnet vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} `
-            --channel win --outputDir releases --publish --releaseName "RDP Doorbell $env:VERSION" --tag ${{ github.ref_name }}
+            --channel $env:CHANNEL --outputDir releases --publish --releaseName "RDP Doorbell $env:VERSION" --tag ${{ github.ref_name }} $env:PRE
 
       # only the machine-wide MSI is offered: a portable copy or a per-user Setup.exe can't run the service safely
       - name: Keep only the MSI installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-win-Portable.zip -y
-          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-win-Setup.exe -y
+          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-${{ env.CHANNEL }}-Portable.zip -y
+          gh release delete-asset ${{ github.ref_name }} RdpDoorbell-${{ env.CHANNEL }}-Setup.exe -y
 
       # release-notes/<version>.md becomes the release's description, if there is one
       - name: Release notes

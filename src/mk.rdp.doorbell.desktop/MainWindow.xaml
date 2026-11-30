@@ -12,10 +12,9 @@
         <Border Background="{StaticResource Panel}" BorderBrush="{StaticResource Border}" BorderThickness="0,0,1,0">
             <DockPanel Margin="0,16,0,12">
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="20,0,0,18">
-                    <Image Source="app.ico" Width="22" Height="22"/>
-                    <TextBlock Text="RDP Doorbell" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                    <Image x:Name="Logo" Width="22" Height="22"/>
+                    <TextBlock x:Name="AppName" Text="RDP Doorbell" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Bottom" x:Name="VersionText" Style="{StaticResource Small}" Margin="20,0,0,0"/>
                 <ListBox x:Name="Nav" ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="Nav_SelectionChanged">
                     <ListBoxItem Tag="Home">
                         <StackPanel Orientation="Horizontal">
@@ -45,7 +44,7 @@
             </DockPanel>
         </Border>
 
-        <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="Scroller" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="Scroller_ScrollChanged">
             <ContentControl x:Name="PageHost" Margin="28,22,28,28" MaxWidth="820" HorizontalAlignment="Stretch"/>
         </ScrollViewer>
     </Grid>

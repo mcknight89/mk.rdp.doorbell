@@ -10,11 +10,12 @@ namespace mk.rdp.doorbell.desktop.Pages
         public AccessPage(AppState state)
         {
             InitializeComponent();
+            var rules = new RulesPanel(state);
+            rules.Go += Show;
             _tabs = new Dictionary<string, FrameworkElement>
             {
                 ["People"] = new PeoplePanel(state),
-                ["Addresses"] = new AddressesPanel(state),
-                ["Rules"] = new RulesPanel(state)
+                ["Rules"] = rules
             };
             Tabs.SelectedIndex = 0;
         }

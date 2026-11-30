@@ -26,8 +26,8 @@ namespace mk.rdp.doorbell.core
 
         public List<Person> People { get; set; } = [];
 
-        // connect without asking
-        public List<string> TrustedAddresses { get; set; } = [];
+        // addresses not on anyone's trusted list are kept out before the doorbell
+        public bool OnlyTrustedAddresses { get; set; }
 
         // everyone who isn't trusted or on a blocklist
         public OthersMode Others { get; set; } = OthersMode.Ask;
@@ -35,8 +35,11 @@ namespace mk.rdp.doorbell.core
         // ids of the switched-on attacker lists
         public List<string> Blocklists { get; set; } = [];
 
-        // no username is still asked about
+        // only usernames on the people list get in or get asked about
         public bool KeepOutUnknownUsernames { get; set; }
+
+        // mstsc only sends a username it has saved, so this needs everyone's saved in mstsc
+        public bool KeepOutNoUsername { get; set; }
 
         public NtfySettings Ntfy { get; set; } = new();
 
@@ -55,6 +58,9 @@ namespace mk.rdp.doorbell.core
         // for people who only ring the doorbell from inside their own network
         public bool IgnoreClosedPort { get; set; }
 
+        // pre-release builds from the win-dev channel instead of the stable ones
+        public bool DevUpdates { get; set; }
+
         public static DoorbellSettings Load(string path)
         {
             if (!File.Exists(path))
@@ -71,18 +77,6 @@ namespace mk.rdp.doorbell.core
             FileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(this, JsonOptions));
         }
 
-        public List<AddressRange> TrustedRanges()
-        {
-            var ranges = new List<AddressRange>();
-            foreach (var text in TrustedAddresses)
-            {
-                if (AddressRange.TryParse(text, out var range))
-                    ranges.Add(range);
-            }
-
-            return ranges;
-        }
-
         // the list the gateway checks before asking anyone; empty asks about every username
         public List<string> KnownUsernames()
         {
@@ -90,14 +84,18 @@ namespace mk.rdp.doorbell.core
         }
 
         // a test message on every way the person is set up; returns what failed, if anything
-        public async Task<List<string>> SendTestAsync(Person person, HttpClient http, CancellationToken token)
+        // only picks one way: "HomeAssistant", "Telegram" or "Ntfy"; null tests them all
+        public async Task<List<string>> SendTestAsync(Person person, HttpClient http, CancellationToken token, string? only = null)
         {
             var tests = new List<(string Name, IApprover Approver)>();
-            foreach (var phone in person.HomeAssistantPhones)
-                tests.Add(($"Home Assistant ({Person.PhoneName(phone)})", new HomeAssistantApprover(HomeAssistant, phone, http)));
-            if (person.TelegramChatId != 0)
+            if (only is null or "HomeAssistant")
+            {
+                foreach (var phone in person.HomeAssistantPhones)
+                    tests.Add(($"Home Assistant ({Person.PhoneName(phone)})", new HomeAssistantApprover(HomeAssistant, phone, http)));
+            }
+            if (person.TelegramChatId != 0 && only is null or "Telegram")
                 tests.Add(("Telegram", new TelegramApprover(Telegram, person.TelegramChatId, http)));
-            if (person.NtfyTopic != "")
+            if (person.NtfyTopic != "" && only is null or "Ntfy")
                 tests.Add(("ntfy", new NtfyApprover(Ntfy, person.NtfyTopic, http)));
 
             var failed = new List<string>();

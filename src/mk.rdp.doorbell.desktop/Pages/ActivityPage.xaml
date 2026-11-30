@@ -3,7 +3,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <StackPanel>
         <TextBlock Text="Activity" Style="{StaticResource PageTitle}"/>
-        <TextBlock Style="{StaticResource Note}" Text="Newest first."/>
 
         <ListBox x:Name="Filter" Margin="0,16,0,8" ItemContainerStyle="{StaticResource TabItem}" SelectionChanged="Filter_SelectionChanged">
             <ListBox.ItemsPanel>
@@ -11,10 +10,26 @@
                     <StackPanel Orientation="Horizontal"/>
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
-            <ListBoxItem Content="Everything" Tag="All" IsSelected="True"/>
+            <ListBoxItem Content="All" Tag="All" IsSelected="True"/>
             <ListBoxItem Content="Let in" Tag="LetIn"/>
-            <ListBoxItem Content="Kept out" Tag="KeptOut"/>
+            <ListBoxItem Content="Blocked" Tag="KeptOut"/>
         </ListBox>
+        <Border Style="{StaticResource Divider}"/>
+
+        <Grid Margin="0,12,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="SearchBox" TextChanged="Search_Changed"/>
+            <TextBlock x:Name="SearchHint" Text="Search IP or username" Style="{StaticResource Small}" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0,0,0"/>
+            <ComboBox x:Name="WhenList" Grid.Column="1" Width="140" Margin="10,0,0,0" SelectionChanged="Filter_SelectionChanged">
+                <ComboBoxItem Content="Today" Tag="1"/>
+                <ComboBoxItem Content="Last 7 days" Tag="7"/>
+                <ComboBoxItem Content="Last 30 days" Tag="30"/>
+                <ComboBoxItem Content="All time" Tag="0" IsSelected="True"/>
+            </ComboBox>
+        </Grid>
 
         <TextBlock x:Name="Empty" Style="{StaticResource Note}"/>
         <ItemsControl x:Name="Visits" ItemTemplate="{StaticResource VisitTemplate}"/>

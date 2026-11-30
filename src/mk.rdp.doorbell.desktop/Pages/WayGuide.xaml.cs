@@ -146,11 +146,11 @@ namespace mk.rdp.doorbell.desktop.Pages
                     _ha.Url = HaUrlBox.Text.Trim();
                     _ha.Token = HaTokenBox.Password.Trim();
                     if (_ha.Url == "" || _ha.Token == "")
-                        throw new InvalidOperationException("Fill in the address and the token.");
+                        throw new InvalidOperationException("URL and token are required");
 
                     var phones = await new HomeAssistantApprover(_ha, "", AppState.Http).FindPhonesAsync(CancellationToken.None);
                     if (phones.Count == 0)
-                        throw new InvalidOperationException("No phones yet. Sign in to the Home Assistant app on the phone, then try again.");
+                        throw new InvalidOperationException("No phones found, sign in to the Home Assistant app on the phone and try again");
 
                     var items = phones.Select(x => new Phone(x)).ToList();
                     HaPhones.ItemsSource = items;
@@ -163,7 +163,7 @@ namespace mk.rdp.doorbell.desktop.Pages
                 case GuideStep.HaPick:
                     var picked = HaPhones.SelectedItems.Cast<Phone>().ToList();
                     if (picked.Count == 0)
-                        throw new InvalidOperationException("Pick at least one phone.");
+                        throw new InvalidOperationException("Select at least one phone");
 
                     foreach (var phone in picked)
                         await new HomeAssistantApprover(_ha, phone.Service, AppState.Http).SendTestAsync(CancellationToken.None);
@@ -178,7 +178,7 @@ namespace mk.rdp.doorbell.desktop.Pages
                 case GuideStep.TgBot:
                     var token = TgTokenBox.Password.Trim();
                     if (token == "")
-                        throw new InvalidOperationException("Paste the bot token.");
+                        throw new InvalidOperationException("Bot token is required");
 
                     _bot.BotToken = token;
                     var username = await new TelegramBot(_bot, AppState.Http).GetUsernameAsync(CancellationToken.None);
@@ -218,11 +218,11 @@ namespace mk.rdp.doorbell.desktop.Pages
             catch (OperationCanceledException)
             {
                 if (Current == GuideStep.TgPair)
-                    GuideError.Text = "Nobody tapped Start in time. Go back and try again.";
+                    GuideError.Text = "Timed out waiting for Start, go back and try again";
             }
             catch (Exception ex)
             {
-                GuideError.Text = $"Couldn't pair. {ex.Message}";
+                GuideError.Text = $"Pairing failed: {ex.Message}";
             }
         }
 
@@ -249,9 +249,9 @@ namespace mk.rdp.doorbell.desktop.Pages
             Back();
             GuideError.Text = _way switch
             {
-                Way.HomeAssistant => "Check notifications are on for the Home Assistant app, and the right phone is picked.",
-                Way.Telegram => "Check Start was tapped in the chat with the bot.",
-                _ => "Check ntfy is subscribed to the code and notifications are on."
+                Way.HomeAssistant => "Check notifications are enabled in the Home Assistant app and the correct phone is selected",
+                Way.Telegram => "Check Start was tapped in the chat with the bot",
+                _ => "Check ntfy is subscribed to the code and notifications are enabled"
             };
         }
 

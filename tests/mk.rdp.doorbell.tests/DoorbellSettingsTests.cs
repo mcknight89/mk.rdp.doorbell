@@ -13,8 +13,7 @@ namespace mk.rdp.doorbell.tests
             {
                 var settings = new DoorbellSettings();
                 settings.Gateway.ListenPort = 4000;
-                settings.People.Add(new Person { Name = "Mike", Usernames = ["mike"], NtfyTopic = "doorbell-abc", AsksAboutOthers = true });
-                settings.TrustedAddresses = ["192.168.1.0/24"];
+                settings.People.Add(new Person { Name = "Mike", Usernames = ["mike"], NtfyTopic = "doorbell-abc", AsksAboutOthers = true, TrustedAddresses = ["192.168.1.0/24"] });
                 settings.BlockedFirewallRules = ["Remote Desktop - User Mode (TCP-In)"];
                 settings.Save(path);
 
@@ -25,7 +24,7 @@ namespace mk.rdp.doorbell.tests
                 Assert.Equal(["mike"], mike.Usernames);
                 Assert.Equal("doorbell-abc", mike.NtfyTopic);
                 Assert.True(mike.AsksAboutOthers);
-                Assert.Equal("192.168.1.0/24", Assert.Single(loaded.TrustedRanges()).Text);
+                Assert.Equal(["192.168.1.0/24"], mike.TrustedAddresses);
                 Assert.Equal(["Remote Desktop - User Mode (TCP-In)"], loaded.BlockedFirewallRules);
             }
             finally
@@ -53,6 +52,29 @@ namespace mk.rdp.doorbell.tests
                 Assert.True(you.AsksAboutOthers);
                 Assert.Equal("http://ha", loaded.HomeAssistant.Url);
                 Assert.Equal("t", loaded.HomeAssistant.Token);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void MovesOldTrustedAddressesOntoEachPerson()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "doorbell-" + Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(path, """
+                    { "TrustedAddresses": [ "86.12.4.9", "192.168.1.0/24 # Home" ],
+                      "People": [ { "Name": "Mike", "Usernames": ["mike"] }, { "Name": "Steve", "TrustedAddresses": ["86.12.4.9"] } ] }
+                    """);
+
+                var loaded = DoorbellSettings.Load(path);
+
+                Assert.Equal(["86.12.4.9", "192.168.1.0/24"], loaded.People[0].TrustedAddresses);
+                Assert.Equal(["86.12.4.9", "192.168.1.0/24"], loaded.People[1].TrustedAddresses);
+                Assert.All(loaded.People, x => Assert.Equal(BypassMode.Always, x.Bypass));
             }
             finally
             {

@@ -10,6 +10,17 @@ namespace mk.rdp.doorbell.core
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
 
+            // trusted addresses for everyone, before they moved onto each person
+            var everyone = OldTrusted(root);
+            if (everyone.Count > 0)
+            {
+                foreach (var person in settings.People)
+                {
+                    person.TrustedAddresses.AddRange(everyone.Except(person.TrustedAddresses));
+                    person.Bypass = BypassMode.Always;
+                }
+            }
+
             // one Home Assistant phone per person, before several were allowed
             if (root.TryGetProperty("People", out var people) && people.ValueKind == JsonValueKind.Array)
             {
@@ -45,6 +56,28 @@ namespace mk.rdp.doorbell.core
             }
 
             settings.People.Add(you);
+        }
+
+        // plain lines like "86.12.4.9 # Office", or {"Address": ...} from a test build
+        private static List<string> OldTrusted(JsonElement root)
+        {
+            var found = new List<string>();
+            foreach (var name in new[] { "TrustedAddresses", "Trusted" })
+            {
+                if (!root.TryGetProperty(name, out var list) || list.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                foreach (var item in list.EnumerateArray())
+                {
+                    var line = item.ValueKind == JsonValueKind.String ? item.GetString() ?? "" : Text(item, "Address");
+                    var hash = line.IndexOf('#');
+                    var address = (hash < 0 ? line : line[..hash]).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+                    if (address != null && !found.Contains(address))
+                        found.Add(address);
+                }
+            }
+
+            return found;
         }
 
         private static string Text(JsonElement element, params string[] path)
