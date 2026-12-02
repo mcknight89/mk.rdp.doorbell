@@ -38,8 +38,8 @@ namespace mk.rdp.doorbell.core
         // only usernames on the people list get in or get asked about
         public bool KeepOutUnknownUsernames { get; set; }
 
-        // mstsc only sends a username it has saved, so this needs everyone's saved in mstsc
-        public bool KeepOutNoUsername { get; set; }
+        // the names bots try; kept out without asking anyone
+        public List<string> BlockedUsernames { get; set; } = ["administrator", "admin", "anonymous", "guest", "user", "test", "root", "nmap"];
 
         public NtfySettings Ntfy { get; set; } = new();
 
@@ -77,10 +77,31 @@ namespace mk.rdp.doorbell.core
             FileHelper.WriteAllTextAtomic(path, JsonSerializer.Serialize(this, JsonOptions));
         }
 
+        // a running service is a wanted one, so an update that removes it puts it back,
+        // even when the window was never opened to record that
+        public static void MarkServiceWanted(string path)
+        {
+            var settings = Load(path);
+            if (settings.ServiceWanted)
+                return;
+
+            settings.ServiceWanted = true;
+            settings.Save(path);
+        }
+
         // the list the gateway checks before asking anyone; empty asks about every username
         public List<string> KnownUsernames()
         {
             return KeepOutUnknownUsernames ? People.SelectMany(x => x.Usernames).Distinct().ToList() : [];
+        }
+
+        // mstsc sends at most 9 letters, so "Administr" counts as administrator
+        public bool IsBlockedUsername(string? username)
+        {
+            if (string.IsNullOrEmpty(username))
+                return false;
+
+            return BlockedUsernames.Any(x => string.Equals(Person.Shorten(x), Person.Shorten(username), StringComparison.OrdinalIgnoreCase));
         }
 
         // a test message on every way the person is set up; returns what failed, if anything

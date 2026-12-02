@@ -6,6 +6,8 @@
     <LangVersion>latest</LangVersion>
     <Version>0.0.1</Version>
     <Authors>Mike Knights</Authors>
+    <Copyright>Copyright (c) 2026 Mike Knights</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Product>RDP Doorbell</Product>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

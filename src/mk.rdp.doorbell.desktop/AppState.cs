@@ -6,6 +6,9 @@ namespace mk.rdp.doorbell.desktop
     // what every page shares: the settings file, the firewall and the access log
     public class AppState
     {
+        // the newest version found, shown in the sidebar and in Settings
+        public Velopack.UpdateInfo? Update { get; set; }
+
         public AppState()
         {
             Settings = DoorbellSettings.Load(AppPaths.Settings);

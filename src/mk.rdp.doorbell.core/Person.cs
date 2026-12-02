@@ -97,7 +97,7 @@ namespace mk.rdp.doorbell.core
             };
         }
 
-        private static string Shorten(string username)
+        public static string Shorten(string username)
         {
             return username.Length > SentLength ? username[..SentLength] : username;
         }

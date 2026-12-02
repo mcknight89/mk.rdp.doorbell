@@ -233,7 +233,6 @@ namespace mk.rdp.doorbell.desktop.Pages
             DeleteButton.Visibility = Visibility.Visible;
 
             await _state.ApplyAsync();
-            SavedNote.Text = "Saved";
         }
 
         private async void DeletePerson_Click(object sender, RoutedEventArgs e)

@@ -9,6 +9,7 @@ namespace mk.rdp.doorbell.desktop
     public partial class MainWindow : Window
     {
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(3) };
+        private readonly DispatcherTimer _updates = new() { Interval = TimeSpan.FromHours(1) };
         private readonly Dictionary<string, FrameworkElement> _pages = [];
         private readonly AppState _state = new();
 
@@ -25,6 +26,7 @@ namespace mk.rdp.doorbell.desktop
             Title = AppPaths.Name;
             AppName.Text = AppPaths.Name;
             Icon = Logo.Source = AppIcon.Create();
+            VersionText.Text = $"Version {Updater.Shown}";
 
             _state.Changed += RefreshPage;
             _timer.Tick += (_, _) => RefreshPage();
@@ -32,6 +34,9 @@ namespace mk.rdp.doorbell.desktop
             {
                 Go(_state.CanApprove() || !_state.IsAsking ? "Home" : "Access");
                 _timer.Start();
+                _updates.Tick += async (_, _) => await CheckUpdatesAsync();
+                _updates.Start();
+                await CheckUpdatesAsync();
                 await KeepCurrentAsync();
             };
         }
@@ -62,6 +67,34 @@ namespace mk.rdp.doorbell.desktop
 
             if (DoorbellService.IsOutOfDate())
                 await _state.RunServiceAsync(DoorbellService.Refresh);
+        }
+
+        // quietly; Settings says why when a check fails
+        private async Task CheckUpdatesAsync()
+        {
+            if (!Updater.IsInstalled)
+                return;
+
+            try
+            {
+                _state.Update = await Updater.CheckAsync(_state.Settings.DevUpdates);
+            }
+            catch (Exception)
+            {
+            }
+
+            ShowUpdate();
+        }
+
+        private void ShowUpdate()
+        {
+            UpdateLink.Content = $"Update available: {_state.Update?.TargetFullRelease.Version}";
+            UpdateLink.Visibility = _state.Update != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UpdateLink_Click(object sender, RoutedEventArgs e)
+        {
+            Go("Settings");
         }
 
         // remote sessions and small consoles are often shorter than the window wants to be
@@ -106,6 +139,7 @@ namespace mk.rdp.doorbell.desktop
 
         private void RefreshPage()
         {
+            ShowUpdate();
             (PageHost.Content as IPage)?.Refresh();
         }
     }

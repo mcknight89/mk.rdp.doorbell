@@ -165,7 +165,7 @@ namespace mk.rdp.doorbell.tests
         }
 
         [Fact]
-        public async Task ClearsTheHomeAssistantPromptWhenTelegramAnswers()
+        public async Task SwapsTheHomeAssistantPromptWhenTelegramAnswers()
         {
             using var ha = new FakeHomeAssistant();
             using var telegram = new FakeTelegram();
@@ -179,17 +179,25 @@ namespace mk.rdp.doorbell.tests
             };
             settings.People.Add(new Person { Name = "Mike", AsksAboutOthers = true, HomeAssistantPhones = ["mobile_app_pixel"], TelegramChatId = 1001 });
 
-            var asking = new PeopleAsker(new LiveSettings(settings), http).AskAsync(Address, null, [], cts.Token);
+            var prompted = new List<string>();
+            var asking = new PeopleAsker(new LiveSettings(settings), http).AskAsync(Address, null, [], cts.Token, prompted);
             var sent = await telegram.Sent.WaitAsync(cts.Token);
             await ha.Notified.WaitAsync(cts.Token);
+            while (prompted.Count < 2)
+                await Task.Delay(20, cts.Token);
             var deny = sent.GetProperty("reply_markup").GetProperty("inline_keyboard")[0][1].GetProperty("callback_data").GetString()!;
             telegram.Tap(1001, deny);
 
             var answer = await asking;
             Assert.False(answer.Approved);
             Assert.Equal("Mike (Telegram)", answer.By);
-            while (!ha.Bodies.ToList().Any(x => x.GetProperty("message").GetString() == "clear_notification"))
+            Assert.Equal(["Mike (Home Assistant, pixel)", "Mike (Telegram)"], prompted.Order());
+            while (ha.Bodies.Count < 2)
                 await Task.Delay(20, cts.Token);
+            var swapped = ha.Bodies.Last();
+            Assert.EndsWith("Denied by Mike (Telegram)", swapped.GetProperty("message").GetString());
+            Assert.Equal(ha.Bodies.First().GetProperty("data").GetProperty("tag").GetString(), swapped.GetProperty("data").GetProperty("tag").GetString());
+            Assert.False(swapped.GetProperty("data").TryGetProperty("actions", out _));
         }
 
         [Fact]

@@ -30,7 +30,7 @@ namespace mk.rdp.doorbell.core
             return Settings.People.Where(x => x.AsksAboutOthers && x.HasConnector).ToList();
         }
 
-        public async Task<Answer> AskAsync(IPAddress address, string? username, List<string> problems, CancellationToken token)
+        public async Task<Answer> AskAsync(IPAddress address, string? username, List<string> problems, CancellationToken token, List<string>? sent = null)
         {
             var people = Pick(username);
             if (people.Count == 0)
@@ -38,7 +38,8 @@ namespace mk.rdp.doorbell.core
 
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
             string? settled = null;
-            var asks = Start(Settings, people, address, username, () => settled, cts.Token);
+            sent ??= [];
+            var asks = Start(Settings, people, address, username, () => settled, x => { lock (sent) sent.Add(x); }, cts.Token);
 
             Exception? failure = null;
             while (asks.Count > 0)
@@ -70,7 +71,7 @@ namespace mk.rdp.doorbell.core
         }
 
         // each ask with who it's for, so a failure can say which one broke
-        private Dictionary<Task<Answer>, string> Start(DoorbellSettings settings, List<Person> people, IPAddress address, string? username, Func<string?> settled, CancellationToken token)
+        private Dictionary<Task<Answer>, string> Start(DoorbellSettings settings, List<Person> people, IPAddress address, string? username, Func<string?> settled, Action<string> reached, CancellationToken token)
         {
             var asks = new Dictionary<Task<Answer>, string>();
 
@@ -79,17 +80,20 @@ namespace mk.rdp.doorbell.core
                 foreach (var phone in person.HomeAssistantPhones)
                 {
                     var by = $"{person.Name} (Home Assistant, {Person.PhoneName(phone)})";
-                    asks[AskOneAsync(new HomeAssistantApprover(settings.HomeAssistant, phone, _http), by, address, username, token)] = by;
+                    asks[AskOneAsync(new HomeAssistantApprover(settings.HomeAssistant, phone, _http, settled, () => reached(by)), by, address, username, token)] = by;
                 }
 
                 if (person.NtfyTopic != "")
-                    asks[AskOneAsync(new NtfyApprover(settings.Ntfy, person.NtfyTopic, _http), $"{person.Name} (ntfy)", address, username, token)] = $"{person.Name} (ntfy)";
+                {
+                    var by = $"{person.Name} (ntfy)";
+                    asks[AskOneAsync(new NtfyApprover(settings.Ntfy, person.NtfyTopic, _http, () => reached(by)), by, address, username, token)] = by;
+                }
             }
 
             // one Telegram prompt per chat, but one shared wait, since a bot has only one reader
             var telegram = people.Where(x => x.TelegramChatId != 0).ToList();
             if (telegram.Count > 0)
-                asks[AskTelegramAsync(settings.Telegram, telegram, address, username, settled, token)] = "Telegram";
+                asks[AskTelegramAsync(settings.Telegram, telegram, address, username, settled, reached, token)] = "Telegram";
 
             return asks;
         }
@@ -99,10 +103,11 @@ namespace mk.rdp.doorbell.core
             return new Answer(await approver.ApproveAsync(address, username, token), by);
         }
 
-        private async Task<Answer> AskTelegramAsync(TelegramSettings bot, List<Person> people, IPAddress address, string? username, Func<string?> settled, CancellationToken token)
+        private async Task<Answer> AskTelegramAsync(TelegramSettings bot, List<Person> people, IPAddress address, string? username, Func<string?> settled, Action<string> reached, CancellationToken token)
         {
             var approver = new TelegramApprover(bot, 0, _http, AnswersFor(bot));
-            var (approved, chat) = await approver.AskAsync(address, username, people.Select(x => x.TelegramChatId).ToList(), token, settled);
+            var chats = people.Select(x => x.TelegramChatId).ToList();
+            var (approved, chat) = await approver.AskAsync(address, username, chats, token, settled, x => reached($"{people.First(p => p.TelegramChatId == x).Name} (Telegram)"));
             var who = people.First(x => x.TelegramChatId == chat);
             return new Answer(approved, $"{who.Name} (Telegram)");
         }

@@ -28,7 +28,7 @@ namespace mk.rdp.doorbell.core
 
         // returns the answer and the chat that gave it
         // settled says how it ended when it's cancelled because someone answered elsewhere
-        public async Task<(bool Approved, long Chat)> AskAsync(IPAddress address, string? username, IReadOnlyList<long> chats, CancellationToken token, Func<string?>? settled = null)
+        public async Task<(bool Approved, long Chat)> AskAsync(IPAddress address, string? username, IReadOnlyList<long> chats, CancellationToken token, Func<string?>? settled = null, Action<long>? reached = null)
         {
             if (chats.Count == 0)
                 throw new InvalidOperationException("No phone paired");
@@ -55,6 +55,7 @@ namespace mk.rdp.doorbell.core
                 try
                 {
                     sent[chat] = await _bot.SendAsync(chat, text, buttons, token);
+                    reached?.Invoke(chat);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)
                 {

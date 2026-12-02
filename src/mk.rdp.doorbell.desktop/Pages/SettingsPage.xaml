@@ -37,25 +37,6 @@
                     </StackPanel>
                     <TextBox x:Name="PortBox" Grid.Column="1" Width="90" VerticalAlignment="Center" TextChanged="Port_Changed" LostKeyboardFocus="Port_LostFocus"/>
                 </local:Row>
-                <Border Style="{StaticResource Divider}"/>
-                <local:Row>
-                    <StackPanel Style="{StaticResource RowText}">
-                        <TextBlock x:Name="VersionText"/>
-                        <TextBlock x:Name="UpdateNote" Style="{StaticResource Small}"/>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="CheckButton" Content="Check for updates" Click="Check_Click"/>
-                        <Button x:Name="UpdateButton" Content="Install update" Style="{StaticResource Primary}" Margin="8,0,0,0" Click="Update_Click"/>
-                    </StackPanel>
-                </local:Row>
-                <Border Style="{StaticResource Divider}"/>
-                <local:Row>
-                    <StackPanel Style="{StaticResource RowText}">
-                        <TextBlock Text="Dev updates"/>
-                        <TextBlock Style="{StaticResource Small}" Text="Pre-release builds"/>
-                    </StackPanel>
-                    <CheckBox x:Name="DevUpdatesBox" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="DevUpdates_Click"/>
-                </local:Row>
                 <TextBlock x:Name="ServiceNote" Style="{StaticResource Note}" Margin="0,0,0,8"/>
             </StackPanel>
         </Border>
@@ -91,5 +72,41 @@
 
         <Button x:Name="UninstallButton" Content="Remove the service" Style="{StaticResource Link}" Foreground="{StaticResource Bad}"
                 HorizontalAlignment="Right" Margin="0,12,2,0" Click="Uninstall_Click"/>
+
+        <!-- about -->
+        <Border Style="{StaticResource Section}" Margin="0,12,0,0" Padding="18,14,18,6">
+            <StackPanel>
+                <TextBlock Text="About" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
+                <local:Row>
+                    <StackPanel Style="{StaticResource RowText}">
+                        <TextBlock x:Name="VersionText"/>
+                        <TextBlock x:Name="UpdateNote" Style="{StaticResource Small}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="CheckButton" Content="Check for updates" Click="Check_Click"/>
+                        <Button x:Name="UpdateButton" Content="Install update" Style="{StaticResource Primary}" Margin="8,0,0,0" Click="Update_Click"/>
+                    </StackPanel>
+                </local:Row>
+                <Border Style="{StaticResource Divider}"/>
+                <local:Row>
+                    <StackPanel Style="{StaticResource RowText}">
+                        <TextBlock Text="Dev updates"/>
+                        <TextBlock Style="{StaticResource Small}" Text="Pre-release builds"/>
+                    </StackPanel>
+                    <CheckBox x:Name="DevUpdatesBox" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="DevUpdates_Click"/>
+                </local:Row>
+                <Border Style="{StaticResource Divider}"/>
+                <local:Row>
+                    <StackPanel Style="{StaticResource RowText}">
+                        <TextBlock Text="&#169; 2026 Mike Knights"/>
+                        <TextBlock Style="{StaticResource Small}" Text="QR codes by QRCoder (MIT)"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="MIT License" Style="{StaticResource Link}" Margin="0,0,14,0" Tag="/blob/main/LICENSE" Click="Web_Click"/>
+                        <Button Content="GitHub" Style="{StaticResource Link}" Tag="" Click="Web_Click"/>
+                    </StackPanel>
+                </local:Row>
+            </StackPanel>
+        </Border>
     </StackPanel>
 </UserControl>

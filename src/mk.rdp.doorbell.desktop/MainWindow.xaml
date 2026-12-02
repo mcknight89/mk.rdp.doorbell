@@ -15,6 +15,10 @@
                     <Image x:Name="Logo" Width="22" Height="22"/>
                     <TextBlock x:Name="AppName" Text="RDP Doorbell" FontSize="15" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="12,0">
+                    <Button x:Name="UpdateLink" Style="{StaticResource Link}" HorizontalAlignment="Center" Visibility="Collapsed" Click="UpdateLink_Click"/>
+                    <TextBlock x:Name="VersionText" Style="{StaticResource Small}" HorizontalAlignment="Center"/>
+                </StackPanel>
                 <ListBox x:Name="Nav" ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="Nav_SelectionChanged">
                     <ListBoxItem Tag="Home">
                         <StackPanel Orientation="Horizontal">

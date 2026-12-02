@@ -146,7 +146,7 @@ namespace mk.rdp.doorbell.tests
 
         public TimeSpan Delay { get; set; }
 
-        public async Task<Answer> AskAsync(IPAddress address, string? username, List<string> problems, CancellationToken token)
+        public async Task<Answer> AskAsync(IPAddress address, string? username, List<string> problems, CancellationToken token, List<string>? sent = null)
         {
             Interlocked.Increment(ref _asked);
             await Task.Delay(Delay, token);

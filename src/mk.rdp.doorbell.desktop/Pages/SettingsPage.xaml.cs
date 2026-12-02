@@ -43,7 +43,7 @@ namespace mk.rdp.doorbell.desktop.Pages
 
         private void ShowUpdates()
         {
-            VersionText.Text = $"Version {Updater.Version}";
+            VersionText.Text = $"Version {Updater.Shown}";
             DevUpdatesBox.IsChecked = _state.Settings.DevUpdates;
             UpdateButton.Visibility = _update != null ? Visibility.Visible : Visibility.Collapsed;
             CheckButton.Visibility = Updater.IsInstalled ? Visibility.Visible : Visibility.Collapsed;
@@ -61,6 +61,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             try
             {
                 _update = await Updater.CheckAsync(_state.Settings.DevUpdates);
+                _state.Update = _update;
                 UpdateNote.Text = _update != null
                     ? $"Version {_update.TargetFullRelease.Version} is ready."
                     : Updater.CanUpdateUnattended ? "Up to date. New versions install themselves." : "Up to date.";
@@ -77,8 +78,14 @@ namespace mk.rdp.doorbell.desktop.Pages
         {
             _state.Settings.DevUpdates = DevUpdatesBox.IsChecked == true;
             _state.Save();
-            _update = null;
+            _update = _state.Update = null;
             await CheckAsync();
+        }
+
+        // Tag is the path on the repo's GitHub page
+        private void Web_Click(object sender, RoutedEventArgs e)
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Updater.RepoUrl + (string)((Button)sender).Tag) { UseShellExecute = true });
         }
 
         private async void Check_Click(object sender, RoutedEventArgs e)
@@ -195,11 +202,11 @@ namespace mk.rdp.doorbell.desktop.Pages
             try
             {
                 await _state.ApplyAsync(restart: true);
-                ShowPortNote("Saved", false);
+                ShowPortNote(PortHintText, false);
             }
             catch (Exception ex)
             {
-                ShowPortNote($"Saved, but the service failed to restart: {ex.Message}", true);
+                ShowPortNote($"The service failed to restart: {ex.Message}", true);
             }
         }
 

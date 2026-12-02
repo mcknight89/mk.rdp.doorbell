@@ -6,6 +6,29 @@ namespace mk.rdp.doorbell.tests
     public class DoorbellSettingsTests
     {
         [Fact]
+        public void MarksTheServiceWantedAndKeepsTheRest()
+        {
+            var path = Path.Combine(Path.GetTempPath(), "doorbell-" + Guid.NewGuid().ToString("N"), "settings.json");
+            try
+            {
+                var settings = new DoorbellSettings { DevUpdates = true };
+                settings.People.Add(new Person { Name = "Mike" });
+                settings.Save(path);
+
+                DoorbellSettings.MarkServiceWanted(path);
+
+                var loaded = DoorbellSettings.Load(path);
+                Assert.True(loaded.ServiceWanted);
+                Assert.True(loaded.DevUpdates);
+                Assert.Equal("Mike", Assert.Single(loaded.People).Name);
+            }
+            finally
+            {
+                Directory.Delete(Path.GetDirectoryName(path)!, true);
+            }
+        }
+
+        [Fact]
         public void KeepsWhatWasSaved()
         {
             var path = Path.Combine(Path.GetTempPath(), "doorbell-" + Guid.NewGuid().ToString("N"), "settings.json");
@@ -135,6 +158,29 @@ namespace mk.rdp.doorbell.tests
 
             settings.KeepOutUnknownUsernames = true;
             Assert.Equal(["mike", "admin"], settings.KnownUsernames());
+        }
+
+        [Fact]
+        public void BlocksTheUsualBotNamesUntilTheListIsChanged()
+        {
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                File.WriteAllText(path, "{}");
+                var loaded = DoorbellSettings.Load(path);
+                Assert.True(loaded.IsBlockedUsername("Administr"));
+                Assert.True(loaded.IsBlockedUsername("ADMIN"));
+                Assert.False(loaded.IsBlockedUsername("mk@mkdev."));
+                Assert.False(loaded.IsBlockedUsername(null));
+
+                loaded.BlockedUsernames = [];
+                loaded.Save(path);
+                Assert.Empty(DoorbellSettings.Load(path).BlockedUsernames);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
         }
 
         [Fact]

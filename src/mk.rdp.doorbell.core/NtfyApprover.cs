@@ -12,12 +12,14 @@ namespace mk.rdp.doorbell.core
         private readonly NtfySettings _settings;
         private readonly string _topic;
         private readonly HttpClient _http;
+        private readonly Action? _sent;
 
-        public NtfyApprover(NtfySettings settings, string topic, HttpClient http)
+        public NtfyApprover(NtfySettings settings, string topic, HttpClient http, Action? sent = null)
         {
             _settings = settings;
             _topic = topic;
             _http = http;
+            _sent = sent;
         }
 
         public async Task<bool> ApproveAsync(IPAddress address, string? username, CancellationToken token)
@@ -51,6 +53,7 @@ namespace mk.rdp.doorbell.core
 
             using var published = await _http.PostAsJsonAsync(server, message, token);
             published.EnsureSuccessStatusCode();
+            _sent?.Invoke();
 
             while (await reader.ReadLineAsync(token) is string line)
             {

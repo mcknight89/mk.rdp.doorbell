@@ -111,6 +111,11 @@ namespace mk.rdp.doorbell.core
                         await LogAsync(address, username, AccessOutcome.OnBlocklist, by: list);
                         return;
                     }
+                    else if (_live.Current.IsBlockedUsername(username))
+                    {
+                        await LogAsync(address, username, AccessOutcome.BlockedUsername);
+                        return;
+                    }
                     else if (_live.Current.OnlyTrustedAddresses && !people.Any(x => x.HasAddress(address)))
                     {
                         await LogAsync(address, username, AccessOutcome.NotTrusted);
@@ -129,11 +134,6 @@ namespace mk.rdp.doorbell.core
                     else if (!IsAllowed(username))
                     {
                         await LogAsync(address, username, AccessOutcome.UnknownUsername);
-                        return;
-                    }
-                    else if (string.IsNullOrEmpty(username) && _live.Current.KeepOutNoUsername)
-                    {
-                        await LogAsync(address, username, AccessOutcome.NoUsername);
                         return;
                     }
                     else if (_live.Current.Others == OthersMode.LetIn)
@@ -199,7 +199,7 @@ namespace mk.rdp.doorbell.core
             if (string.IsNullOrEmpty(username) || known.Count == 0)
                 return true;
 
-            return known.Any(x => string.Equals(Shorten(x), username, StringComparison.OrdinalIgnoreCase));
+            return known.Any(x => string.Equals(Shorten(x), Shorten(username), StringComparison.OrdinalIgnoreCase));
         }
 
         private static string Shorten(string username)
@@ -285,33 +285,34 @@ namespace mk.rdp.doorbell.core
             cts.CancelAfter(Settings.AnswerTimeout);
 
             var problems = new List<string>();
+            var sent = new List<string>();
             Answer answer;
             try
             {
-                answer = await _asker.AskAsync(address, username, problems, cts.Token);
+                answer = await _asker.AskAsync(address, username, problems, cts.Token, sent);
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                await LogAsync(address, username, AccessOutcome.NoAnswer, problems: Join(problems));
+                await LogAsync(address, username, AccessOutcome.NoAnswer, problems: Join(problems), sent: Join(sent));
                 return false;
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 _logger.LogError(e, "Couldn't ask about {Address}", address);
-                await LogAsync(address, username, AccessOutcome.ApproverFailed, problems: Join(problems) ?? e.Message);
+                await LogAsync(address, username, AccessOutcome.ApproverFailed, problems: Join(problems) ?? e.Message, sent: Join(sent));
                 return false;
             }
 
             if (!answer.Approved)
             {
                 _blocked[address] = DateTime.UtcNow + Settings.BlockAfterDeny;
-                await LogAsync(address, username, AccessOutcome.Denied, by: answer.By, problems: Join(problems));
+                await LogAsync(address, username, AccessOutcome.Denied, by: answer.By, problems: Join(problems), sent: Join(sent));
                 return false;
             }
 
             _approved[address] = DateTime.UtcNow + Settings.ReconnectWindow;
             _remembered.Save(_approved);
-            await LogAsync(address, username, AccessOutcome.Approved, by: answer.By, problems: Join(problems));
+            await LogAsync(address, username, AccessOutcome.Approved, by: answer.By, problems: Join(problems), sent: Join(sent));
             return true;
         }
 
@@ -321,13 +322,13 @@ namespace mk.rdp.doorbell.core
                 return problems.Count == 0 ? null : string.Join("; ", problems);
         }
 
-        private async Task LogAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null)
+        private async Task LogAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null, string? sent = null)
         {
             _logger.LogInformation("{Address} {Username}: {Outcome} {Problems}", address, username ?? "-", outcome, problems ?? "");
 
             try
             {
-                await _accessLog.WriteAsync(address, username, outcome, pipe, by, problems);
+                await _accessLog.WriteAsync(address, username, outcome, pipe, by, problems, sent);
             }
             catch (IOException e)
             {

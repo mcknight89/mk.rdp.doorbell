@@ -74,10 +74,11 @@
                     <Border Style="{StaticResource Divider}"/>
                     <local:Row>
                         <StackPanel Style="{StaticResource RowText}">
-                            <TextBlock Text="Block connections with no username"/>
-                            <TextBlock Style="{StaticResource Small}" Text="Remote Desktop only sends a username it has saved"/>
+                            <TextBlock Text="Blocked usernames"/>
+                            <TextBlock Style="{StaticResource Small}" Text="Blocked without asking, separate with commas"/>
                         </StackPanel>
-                        <CheckBox x:Name="NoUsernameBox" Grid.Column="1" Style="{StaticResource Switch}" VerticalAlignment="Center" Click="Changed"/>
+                        <TextBox x:Name="BlockedBox" Grid.Column="1" Width="280" TextWrapping="Wrap" VerticalAlignment="Center"
+                                 LostKeyboardFocus="Blocked_LostFocus" KeyDown="Blocked_KeyDown"/>
                     </local:Row>
                 </StackPanel>
             </StackPanel>
@@ -106,6 +107,5 @@
                 <TextBlock x:Name="Credits" Style="{StaticResource Note}" FontSize="11" Foreground="{StaticResource Faint}" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
-        <TextBlock x:Name="SavedNote" Style="{StaticResource Note}" Margin="2,10,0,0"/>
     </StackPanel>
 </UserControl>

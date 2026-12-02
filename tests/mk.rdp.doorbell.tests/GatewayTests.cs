@@ -340,32 +340,41 @@ namespace mk.rdp.doorbell.tests
         }
 
         [Fact]
-        public async Task KeepsOutConnectionsWithNoUsernameWhenAsked()
+        public async Task DropsBlockedUsernamesWithoutAsking()
         {
             using var gateway = new TestGateway(true);
-            gateway.Change(x => x.KeepOutNoUsername = true);
-            var noUsername = ConnectionRequestTests.Packet("", [0x01, 0x00, 0x08, 0x00, 0x0B, 0x00, 0x00, 0x00]);
+            gateway.Change(x => x.BlockedUsernames = ["doorbelltestuser"]);
 
-            using var client = await gateway.KnockAsync(noUsername);
+            using var client = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
 
             Assert.True(await TestGateway.IsDroppedAsync(client));
             Assert.Equal(0, gateway.Approver.Asked);
-            Assert.Equal([AccessOutcome.NoUsername], await gateway.OutcomesAsync(1));
+            Assert.False(gateway.RdpWasReached);
+            Assert.Equal([AccessOutcome.BlockedUsername], await gateway.OutcomesAsync(1));
         }
 
         [Fact]
-        public async Task LetsTheLoginReconnectInWithNoUsernameRuleOn()
+        public async Task KnowsAFullUsernameFromClientsThatDontShortenIt()
         {
             using var gateway = new TestGateway(true, "doorbelltestuser");
-            gateway.Change(x => x.KeepOutNoUsername = true);
+            var full = ConnectionRequestTests.Packet("Cookie: mstshash=doorbelltestuser\r\n", [0x01, 0x00, 0x08, 0x00, 0x0B, 0x00, 0x00, 0x00]);
+
+            using var client = await gateway.KnockAsync(full);
+            using var rdp = await gateway.AcceptRdpAsync();
+
+            Assert.Equal(1, gateway.Approver.Asked);
+        }
+
+        [Fact]
+        public async Task StillAsksWhenNoUsernameIsSent()
+        {
+            using var gateway = new TestGateway(true);
             var noUsername = ConnectionRequestTests.Packet("", [0x01, 0x00, 0x08, 0x00, 0x0B, 0x00, 0x00, 0x00]);
 
-            using var first = await gateway.KnockAsync(ConnectionRequestTests.FromMstsc());
-            using var firstRdp = await gateway.AcceptRdpAsync();
-            using var second = await gateway.KnockAsync(noUsername);
-            using var secondRdp = await gateway.AcceptRdpAsync();
+            using var client = await gateway.KnockAsync(noUsername);
+            using var rdp = await gateway.AcceptRdpAsync();
 
-            Assert.Equal([AccessOutcome.Approved, AccessOutcome.Reconnected], await gateway.OutcomesAsync(2));
+            Assert.Equal(1, gateway.Approver.Asked);
         }
 
         [Fact]

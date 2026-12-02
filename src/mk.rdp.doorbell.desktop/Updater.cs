@@ -15,6 +15,9 @@ namespace mk.rdp.doorbell.desktop
         public static string Version { get; } = Assembly.GetEntryAssembly()?
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "dev";
 
+        // a DEV copy's version number means nothing, when it was built does
+        public static string Shown => IsInstalled ? Version : $"DEV - {File.GetLastWriteTime(Environment.ProcessPath!):dd/MM/yyyy}";
+
         public static bool IsInstalled
         {
             get

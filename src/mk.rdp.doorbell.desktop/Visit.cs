@@ -14,8 +14,10 @@ namespace mk.rdp.doorbell.desktop
     // one access log line in plain words: "You let in 86.12.4.9", "mike · 12:31", Approved
     public class Visit
     {
-        public Visit(AccessEntry entry, FrameworkElement owner)
+        public Visit(AccessEntry entry, FrameworkElement owner, bool offerBlock = false)
         {
+            Username = entry.Username ?? "";
+            BlockVisibility = offerBlock ? Visibility.Visible : Visibility.Collapsed;
             Kind = entry.Outcome switch
             {
                 AccessOutcome.Approved or AccessOutcome.Reconnected or AccessOutcome.Trusted or AccessOutcome.Allowed => VisitKind.LetIn,
@@ -80,6 +82,11 @@ namespace mk.rdp.doorbell.desktop
 
         public VisitKind Kind { get; }
 
+        public string Username { get; }
+
+        // the Activity page offers to block a username it kept out
+        public Visibility BlockVisibility { get; }
+
         // reconnects and disconnects follow a try, they aren't new ones
         public bool IsNewTry { get; }
 
@@ -106,6 +113,7 @@ namespace mk.rdp.doorbell.desktop
                 AccessOutcome.Trusted => "trusted address",
                 AccessOutcome.NotTrusted => "not a trusted address",
                 AccessOutcome.NoUsername => "no username sent",
+                AccessOutcome.BlockedUsername => "blocked username",
                 AccessOutcome.AlreadyAsking => "already waiting on your answer",
                 AccessOutcome.Blocked => "you denied them earlier",
                 AccessOutcome.TooManyAsks => "too many tries this hour",
@@ -127,6 +135,7 @@ namespace mk.rdp.doorbell.desktop
                 AccessOutcome.OnBlocklist => "Blocklist",
                 AccessOutcome.NotTrusted => "Not trusted",
                 AccessOutcome.NoUsername => "No username",
+                AccessOutcome.BlockedUsername => "Blocked user",
                 AccessOutcome.Closed => "Left",
                 AccessOutcome.Denied => "Denied",
                 AccessOutcome.NoAnswer => "No answer",

@@ -17,13 +17,18 @@ namespace mk.rdp.doorbell.core
         private readonly HomeAssistantSettings _settings;
         private readonly string _phone;
         private readonly HttpClient _http;
+        private readonly Func<string?>? _settled;
+        private readonly Action? _sent;
 
         // phone is the notify service, like mobile_app_pixel_10a; empty when only looking phones up
-        public HomeAssistantApprover(HomeAssistantSettings settings, string phone, HttpClient http)
+        // settled says how it ended when it's cancelled because someone answered elsewhere
+        public HomeAssistantApprover(HomeAssistantSettings settings, string phone, HttpClient http, Func<string?>? settled = null, Action? sent = null)
         {
             _settings = settings;
             _phone = phone;
             _http = http;
+            _settled = settled;
+            _sent = sent;
         }
 
         public async Task<bool> ApproveAsync(IPAddress address, string? username, CancellationToken token)
@@ -50,7 +55,9 @@ namespace mk.rdp.doorbell.core
                     new { action = DenyPrefix + id, title = "Deny" }
                 }
             };
-            await NotifyAsync(ApprovalMessage.For(address, username), data, token);
+            var text = ApprovalMessage.For(address, username);
+            await NotifyAsync(text, data, token);
+            _sent?.Invoke();
 
             try
             {
@@ -69,20 +76,21 @@ namespace mk.rdp.doorbell.core
             }
             catch (OperationCanceledException)
             {
-                await ClearAsync(id);
+                await ReplaceAsync(id, $"{text}\n\n{_settled?.Invoke() ?? "Timed out, blocked"}");
                 throw;
             }
 
             throw new IOException("Connection to Home Assistant closed");
         }
 
-        // answered elsewhere or timed out, so the prompt shouldn't stay on the phone
-        private async Task ClearAsync(string id)
+        // answered elsewhere or timed out: the same tag swaps the prompt for how it ended, without the buttons
+        private async Task ReplaceAsync(string id, string text)
         {
             try
             {
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                await NotifyAsync("clear_notification", new Dictionary<string, object> { ["tag"] = id }, cts.Token);
+                var data = new Dictionary<string, object> { ["tag"] = id, ["channel"] = "RDP Doorbell", ["alert_once"] = true };
+                await NotifyAsync(text, data, cts.Token);
             }
             catch (Exception)
             {

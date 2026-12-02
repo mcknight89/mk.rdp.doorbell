@@ -170,6 +170,7 @@
                             <TextBlock Text="{Binding Sentence}"/>
                             <TextBlock Text="{Binding Detail}" Style="{StaticResource Small}" Margin="0,2,0,0"/>
                             <TextBlock Text="{Binding Problems}" Style="{StaticResource Note}" FontSize="12" Foreground="{StaticResource Warn}" Margin="0,2,0,0"/>
+                            <Button Content="Block username" Tag="BlockUsername" Style="{StaticResource Link}" FontSize="12" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="{Binding BlockVisibility}"/>
                         </StackPanel>
                         <Border Grid.Column="2" Style="{StaticResource Chip}" Background="{Binding ChipBackground}">
                             <TextBlock Text="{Binding Chip}" Foreground="{Binding Brush}" FontSize="12"/>

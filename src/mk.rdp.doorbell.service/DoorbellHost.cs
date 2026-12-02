@@ -16,6 +16,14 @@ namespace mk.rdp.doorbell.service
 
             DataFolder.Lock();
 
+            try
+            {
+                DoorbellSettings.MarkServiceWanted(AppPaths.Settings);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+            }
+
             // prompts wait as long as they need to; list downloads shouldn't
             var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
             var downloads = new HttpClient { Timeout = TimeSpan.FromMinutes(2) };

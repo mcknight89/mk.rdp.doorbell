@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using mk.rdp.doorbell.core;
 
 namespace mk.rdp.doorbell.desktop.Pages
@@ -32,7 +33,7 @@ namespace mk.rdp.doorbell.desktop.Pages
             Pick(RememberList, settings.Gateway.ReconnectWindow.TotalMinutes);
             OnlyTrustedBox.IsChecked = settings.OnlyTrustedAddresses;
             KeepOutBox.IsChecked = settings.KeepOutUnknownUsernames;
-            NoUsernameBox.IsChecked = settings.KeepOutNoUsername;
+            BlockedBox.Text = string.Join(", ", settings.BlockedUsernames);
             ShowWhich(settings);
             ShowLists();
             _showing = false;
@@ -77,11 +78,27 @@ namespace mk.rdp.doorbell.desktop.Pages
             settings.Gateway.ReconnectWindow = TimeSpan.FromMinutes(Chosen(RememberList));
             settings.OnlyTrustedAddresses = OnlyTrustedBox.IsChecked == true;
             settings.KeepOutUnknownUsernames = KeepOutBox.IsChecked == true;
-            settings.KeepOutNoUsername = NoUsernameBox.IsChecked == true;
             ShowWhich(settings);
 
             await _state.ApplyAsync();
-            SavedNote.Text = "Saved";
+        }
+
+        private void Blocked_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+                Keyboard.ClearFocus();
+        }
+
+        private async void Blocked_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            var blocked = BlockedBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            BlockedBox.Text = string.Join(", ", blocked);
+            if (blocked.SequenceEqual(_state.Settings.BlockedUsernames))
+                return;
+
+            _state.Settings.BlockedUsernames = blocked;
+            await _state.ApplyAsync();
         }
 
         private void People_Click(object sender, RoutedEventArgs e)
@@ -100,7 +117,6 @@ namespace mk.rdp.doorbell.desktop.Pages
                 on.Remove(id);
 
             await _state.ApplyAsync();
-            SavedNote.Text = "Saved";
             ShowLists();
         }
 

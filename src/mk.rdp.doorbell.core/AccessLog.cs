@@ -22,7 +22,9 @@ namespace mk.rdp.doorbell.core
         OnBlocklist,
         NotTrusted,
         Allowed,
-        NoUsername
+        // only in old logs, from the removed no-username rule
+        NoUsername,
+        BlockedUsername
     }
 
     public class AccessEntry
@@ -44,6 +46,9 @@ namespace mk.rdp.doorbell.core
 
         // ways to ask that failed, like "Mike (Home Assistant, pixel 10a): 401"
         public string? Problems { get; set; }
+
+        // ways that got the prompt, like "Mike (Home Assistant, pixel 10a); Mike (Telegram)"
+        public string? Sent { get; set; }
     }
 
     public class AccessLog
@@ -71,7 +76,7 @@ namespace mk.rdp.doorbell.core
 
         public string OldPath => System.IO.Path.ChangeExtension(_path, ".old.log");
 
-        public async Task WriteAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null)
+        public async Task WriteAsync(IPAddress address, string? username, AccessOutcome outcome, TrafficPipe? pipe = null, string? by = null, string? problems = null, string? sent = null)
         {
             var entry = new AccessEntry
             {
@@ -82,7 +87,8 @@ namespace mk.rdp.doorbell.core
                 BytesIn = pipe?.BytesFromClient,
                 BytesOut = pipe?.BytesFromServer,
                 By = by,
-                Problems = problems
+                Problems = problems,
+                Sent = sent
             };
 
             var line = JsonSerializer.Serialize(entry, JsonOptions) + Environment.NewLine;
