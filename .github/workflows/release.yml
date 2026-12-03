@@ -36,8 +36,10 @@ jobs:
         shell: pwsh
         run: |
           dotnet tool restore
+          # an empty $env:PRE is passed as '' and vpk rejects it, so only add --pre when it's set
+          $pre = @(); if ($env:PRE) { $pre += $env:PRE }
           # the previous release, so updates can be small (delta) downloads; none yet is fine
-          dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --channel $env:CHANNEL --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases $env:PRE
+          dotnet vpk download github --repoUrl https://github.com/${{ github.repository }} --channel $env:CHANNEL --token ${{ secrets.GITHUB_TOKEN }} --outputDir releases @pre
           if ($LASTEXITCODE -ne 0) { "No earlier release to build on (first release)." }
           dotnet vpk pack --packId RdpDoorbell --packVersion $env:VERSION --packDir publish --mainExe RdpDoorbell.exe `
             --packTitle "RDP Doorbell" --packAuthors "Mike Knights" --icon src/mk.rdp.doorbell.desktop/app.ico `
@@ -46,8 +48,9 @@ jobs:
       - name: Publish to GitHub Releases
         shell: pwsh
         run: |
+          $pre = @(); if ($env:PRE) { $pre += $env:PRE }
           dotnet vpk upload github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }} `
-            --channel $env:CHANNEL --outputDir releases --publish --releaseName "RDP Doorbell $env:VERSION" --tag ${{ github.ref_name }} $env:PRE
+            --channel $env:CHANNEL --outputDir releases --publish --releaseName "RDP Doorbell $env:VERSION" --tag ${{ github.ref_name }} @pre
 
       # only the machine-wide MSI is offered: a portable copy or a per-user Setup.exe can't run the service safely
       - name: Keep only the MSI installer
